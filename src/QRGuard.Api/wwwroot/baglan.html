@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HELQ-R — Telefonda Aç</title>
+  <link rel="icon" type="image/png" href="icons/favicon.png" />
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; font-family: "Segoe UI", system-ui, Arial, sans-serif; background: #f5f7fc; color: #1d2340; text-align: center; padding: 20px; }
+    .brand { font-size: 40px; font-weight: 800; background: linear-gradient(90deg, #6c8cff, #a35cf0); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .box { background: #fff; border-radius: 24px; padding: 22px; box-shadow: 0 12px 40px rgba(40,52,110,.12); }
+    .box svg { width: min(60vh, 80vw); height: auto; display: block; }
+    .url { font-family: Consolas, monospace; font-size: 18px; color: #4a5275; word-break: break-all; }
+    ol { text-align: left; font-size: 17px; color: #4a5275; line-height: 1.6; }
+  </style>
+</head>
+<body>
+  <div class="brand">HELQ-R</div>
+  <div>Telefonun kendi kamerasıyla okutun, açılan sayfayı ana ekrana ekleyin.</div>
+  <div class="box" id="qr"></div>
+  <div class="url" id="url"></div>
+  <ol>
+    <li>Android (Chrome): ⋮ menü → <b>Ana ekrana ekle</b> / <b>Uygulamayı yükle</b></li>
+    <li>iPhone (Safari): Paylaş □↑ → <b>Ana Ekrana Ekle</b></li>
+  </ol>
+  <script src="vendor/qrcode.js"></script>
+  <script>
+    const given = new URLSearchParams(location.search).get("u");
+    const target = given && /^https:\/\//i.test(given) ? given : location.origin + "/";
+    const qr = qrcode(0, "M"); qr.addData(target, "Byte"); qr.make();
+    document.getElementById("qr").innerHTML = qr.createSvgTag({ cellSize: 10, margin: 2, scalable: true });
+    document.getElementById("url").textContent = target;
+  </script>
+</body>
+</html>

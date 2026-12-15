@@ -1,0 +1,9 @@
+**/bin
+**/obj
+**/.vs
+**/.vscode
+**/node_modules
+data/blocklists
+data/reports
+tests/**/TestResults
+.git
