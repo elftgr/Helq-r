@@ -21,7 +21,11 @@ public sealed record CitizenReport(
     IReadOnlyList<string> PassedChecks,
     IReadOnlyList<string> NotChecked,
     bool OpenBlocked = false,
-    string? BlockReason = null);
+    string? BlockReason = null)
+{
+    /// <summary>Risk düşük ve uyarı küçük: arayüz sonucu yeşil gösterir, uyarı metni aynen kalır.</summary>
+    public bool MinorNotice { get; init; }
+}
 
 /// <summary>
 /// Doğrulanmış bulguları sıradan bir vatandaşın anlayacağı cümlelere çevirir. Uydurma gerekçe üretmez:
@@ -247,7 +251,11 @@ public sealed class PlainLanguageReportBuilder
             BuildPassedChecks(payload, codes, inspection, reputationChecked, siteUnreachable),
             notChecked,
             OpenBlockingCodes.Any(codes.Contains),
-            BuildBlockReason(codes));
+            BuildBlockReason(codes))
+        {
+            MinorNotice = overallRisk == RiskLevel.Low && verdict == "caution" && !siteUnreachable &&
+                          !codes.Contains(FindingCodes.QrDestinationChanged) && reasons.All(r => r.Severity != "critical")
+        };
     }
 
     private static string? BuildBlockReason(HashSet<string> codes) =>

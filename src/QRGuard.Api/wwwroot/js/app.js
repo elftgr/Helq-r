@@ -191,7 +191,8 @@ async function runAnalysis(scan = null) {
         };
 
         const verdict = response.citizenReport?.verdict || "info";
-        setVerdict(verdict);
+        // Düşük riskli küçük uyarılar da yeşil ekranda gösterilir; ünlem işareti ve uyarı metni kalır.
+        setVerdict(response.citizenReport?.minorNotice ? "notice" : verdict);
         matrix.showVerdict(verdict);
 
         renderCitizenReport(citizenReportContainer, response, onAction);

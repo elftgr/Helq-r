@@ -426,4 +426,29 @@ public class PageInspectionLiveSocketTests
         Assert.Equal("Halkbank Giriş", result.Summary.PageTitle);
         Assert.Contains(result.Findings, f => f.Code == FindingCodes.PageInsecureCredentialForm);
     }
+
+    [Theory]
+    [InlineData(RiskLevel.Low, FindingCodes.UrlNonHttpsScheme, true)]
+    [InlineData(RiskLevel.Medium, FindingCodes.UrlNonHttpsScheme, false)]
+    [InlineData(RiskLevel.Low, FindingCodes.UrlHasAtSymbol, false)]
+    public void MinorNotice_OnlyForLowRiskWithoutCriticalSign(RiskLevel risk, string code, bool expected)
+    {
+        var payload = new QrPayloadParser().Parse("http://ornek.com/");
+        var finding = TechnicalFinding.CreateVerified(code, FindingCategory.Lexical, "http", "test");
+
+        var report = new PlainLanguageReportBuilder().Build(payload, [finding], risk);
+
+        Assert.Equal("caution", report.Verdict);
+        Assert.Equal(expected, report.MinorNotice);
+    }
+
+    [Fact]
+    public void MinorNotice_IsFalse_WhenSiteCouldNotBeReached()
+    {
+        var payload = new QrPayloadParser().Parse("https://ornek.com/");
+        var finding = TechnicalFinding.CreateUnverified(
+            FindingCodes.RedirectCheckTimeout, FindingCategory.Redirect, "https://ornek.com/", "test", "Zaman aşımı");
+
+        Assert.False(new PlainLanguageReportBuilder().Build(payload, [finding], RiskLevel.Low).MinorNotice);
+    }
 }

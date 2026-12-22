@@ -30,7 +30,7 @@
     --radius: 30px;
     transition: --field .9s ease, --field-2 .9s ease;
 }
-html[data-verdict="safe"] { --field: #a5e8c6; --field-2: #d3f2a8; --deep: #0b6a47; --tint: #e3f8ed; }
+html[data-verdict="safe"], html[data-verdict="notice"] { --field: #a5e8c6; --field-2: #d3f2a8; --deep: #0b6a47; --tint: #e3f8ed; }
 html[data-verdict="caution"] { --field: #ffcf87; --field-2: #ffe9a6; --deep: #8a4b00; --tint: #fff1d9; }
 html[data-verdict="danger"] { --field: #ffaaa9; --field-2: #ffcfae; --deep: #b0122e; --tint: #ffe9e8; }
 
@@ -215,6 +215,8 @@ body:not(.has-result) .needs-result { display: none; }
 .dest-route .listed .route-state { color: var(--deep); font-weight: 500; }
 @keyframes flow { from { background-position-x: 0; } to { background-position-x: 14px; } }
 .verdict { display: flex; flex-direction: column; justify-content: space-between; gap: 22px; padding: 28px; border-radius: 22px; background: var(--deep); color: #fff; }
+html:is([data-verdict="safe"], [data-verdict="notice"]) .verdict { background: #a9ebc9; color: #0a3d2a; }
+html:is([data-verdict="safe"], [data-verdict="notice"]) .verdict-glyph { color: var(--deep); }
 .verdict-glyph { width: min(170px, 60%); aspect-ratio: 1; color: #fff; }
 .cz-title { font-size: 27px; line-height: 1.14; font-weight: 600; letter-spacing: -.02em; }
 .cz-sub { margin-top: 10px; line-height: 1.45; }
