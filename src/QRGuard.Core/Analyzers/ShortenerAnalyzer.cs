@@ -37,6 +37,12 @@ public sealed class ShortenerAnalyzer
         }
 
         var normalized = host.Trim().TrimEnd('.').ToLowerInvariant();
+        if (normalized is "maps.app.goo.gl" or "photos.app.goo.gl")
+        {
+            // Yalnızca Google Haritalar ve Fotoğraflar'a açılır; herhangi bir adresi gizleyemez.
+            return false;
+        }
+
         return KnownShorteners.Contains(normalized) ||
                KnownShorteners.Any(shortener => normalized.EndsWith($".{shortener}", StringComparison.Ordinal));
     }

@@ -283,6 +283,19 @@ public sealed partial class PageInspectionAnalyzer
         }
     }
 
+    private static bool IsMeasurementFrame(string iframe)
+    {
+        var src = IframeSrcRegex().Match(iframe);
+        if (!src.Success)
+        {
+            return false;
+        }
+
+        var value = src.Groups["src"].Value.Trim();
+        return Uri.TryCreate(value.StartsWith("//", StringComparison.Ordinal) ? "https:" + value : value, UriKind.Absolute, out var uri) &&
+               uri.Host is "www.googletagmanager.com" or "googletagmanager.com" or "td.doubleclick.net";
+    }
+
     private static Uri? SameSiteRedirectTarget(Uri current, HttpResponseMessage response)
     {
         if ((int)response.StatusCode is not (301 or 302 or 303 or 307 or 308) || response.Headers.Location is not { } location)
@@ -463,8 +476,9 @@ public sealed partial class PageInspectionAnalyzer
         }
 
         // 5) Gizli iframe
-        var hiddenIframe = HiddenIframeRegex().Match(html);
-        if (hiddenIframe.Success)
+        // Google Etiket Yöneticisi ve benzeri ölçüm servisleri kendi kurulum yönergesinde görünmez çerçeve kullanır.
+        var hiddenIframe = HiddenIframeRegex().Matches(html).FirstOrDefault(m => !IsMeasurementFrame(m.Value));
+        if (hiddenIframe is not null)
         {
             var src = IframeSrcRegex().Match(hiddenIframe.Value);
             findings.Add(Verified(FindingCodes.PageHiddenIframe, FindingCategory.Content,

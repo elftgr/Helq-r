@@ -29,7 +29,7 @@ Yalnızca `VerificationStatus.Verified` bulgular puanlanır. Her bulgu kodu en f
 | `REDIRECT_DOWNGRADE_TO_HTTP` | `Redirect` | 25 | HTTPS'ten şifresiz HTTP'ye yönlendirme düşürmesi |
 | `PAYLOAD_MALFORMED_URL` | `Payload` | 25 | Standart URI olarak ayrıştırılamayan bozuk URL |
 | `URL_SHORTENER_DETECTED` | `Shortener` | 30 | Bilinen URL kısaltma servisi (`bit.ly`, `tinyurl.com`, vb.) |
-| `REDIRECT_CROSS_DOMAIN` | `Redirect` | 20 | Farklı bir alan adına çapraz yönlendirme |
+| `REDIRECT_CROSS_DOMAIN` | `Redirect` | 20 | Başka sahibi olan bir alan adına yönlendirme (kısaltılmış bağlantıda ayrıca puan almaz) |
 | `DOMAIN_SUSPICIOUS_TLD` | `Domain` | 20 | Kötüye kullanım oranı yüksek üst düzey alan adı |
 | `URL_SUSPICIOUS_PORT` | `Lexical` | 20 | 80/443 dışındaki standart dışı ağ portu |
 | `REDIRECT_MAX_HOPS_EXCEEDED` | `Redirect` | 20 | Maksimum yönlendirme adımı sınırının aşılması |
@@ -43,7 +43,7 @@ Yalnızca `VerificationStatus.Verified` bulgular puanlanır. Her bulgu kodu en f
 | `URL_EXCESSIVE_QUERY_PARAMS` | `Lexical` | 10 | 5 veya daha fazla sorgu parametresi |
 | `DOMAIN_EXCESSIVE_HYPHENS` | `Domain` | 10 | Alan adında 3 veya daha fazla `-` karakteri |
 | `DOMAIN_NUMERIC_HEAVY` | `Domain` | 10 | Alan adında yoğun rakam oranı (`>= 4` rakam ve `>= %40`) |
-| `REDIRECT_CHAIN_DETECTED` | `Redirect` | 10 | En az 1 HTTP yönlendirmesi içeren zincir |
+| `REDIRECT_CHAIN_DETECTED` | `Redirect` | 10 | Başka siteye geçen, http'ye düşen veya tamamlanamayan yönlendirme (site içi geçiş sayılmaz; kısaltılmış bağlantıda ayrıca puan almaz) |
 
 ---
 
@@ -122,14 +122,14 @@ Aşağıdaki 5 kod yalnızca tamamlanamayan kontrolleri kullanıcıya şeffaf bi
 | `TLS_CERTIFICATE_INVALID` | 45 | Sertifika alan adına ait değil, süresi dolmuş veya güvenilmeyen |
 | `PAGE_SENSITIVE_OVER_HTTP` | 40 | Banka/giriş/ödeme bağlamlı sayfa HTTP üzerinden (form olmasa bile) |
 | `PAGE_AUTO_DOWNLOAD` | 40 | `.apk`, `.exe` vb. doğrudan dosya indirme |
-| `REDIRECT_DOWNGRADE_TO_HTTP` | 40 | HTTPS'ten HTTP'ye düşürme (önceki 25'ten yükseltildi) |
+| `REDIRECT_DOWNGRADE_TO_HTTP` | 40 | HTTPS'ten HTTP'ye düşürme (önceki 25'ten yükseltildi). Aynı sitenin https adresinde biten yol sayılmaz |
 | `PAGE_FORM_CROSS_DOMAIN_SUBMIT` | 35 | Bilgi formu başka bir alan adına gönderiyor |
 | `DOMAIN_FREE_HOSTING` | 30 | appspot.com, web.app, github.io, netlify.app, sites.google.com, docs.google.com/forms, forms.cloud.microsoft vb. Google ve Microsoft form servislerinde uzunluk/entropi bulgusu üretilmez ve hibrit skor yalnızca kurallardan hesaplanır |
 | `DOMAIN_RECENTLY_REGISTERED` | 25 | RDAP kayıt tarihi 30 günden yeni |
-| `PAGE_HIDDEN_IFRAME` | 20 | 0 boyutlu / gizli iframe |
+| `PAGE_HIDDEN_IFRAME` | 20 | 0 boyutlu / gizli iframe (Google Etiket Yöneticisi gibi ölçüm çerçeveleri hariç) |
 | `PAGE_OBFUSCATED_SCRIPT` | 20 | `eval(atob(`, `document.write(unescape(`, uzun `fromCharCode` dizileri |
 | `PAGE_META_REFRESH_REDIRECT` | 15 | Sayfa anında başka alan adına yönlendiriyor (meta refresh / `location=`) |
-| `TLS_CERTIFICATE_NEW` | 15 | Sertifika 14 günden yeni |
+| `TLS_CERTIFICATE_NEW` | 15 | Sertifika 14 günden yeni ve ayrıca site yeni açılmış veya başka kritik bulgu var |
 
 ### XSS / SQL injection hakkında sınır
 HELQ-R hedef siteye **saldırı denemesi yapmaz** (izinsiz zafiyet taraması yasal değildir). Bunun yerine QR bağlantısının kendisinin bir saldırı aracı olarak hazırlanıp hazırlanmadığını pasif olarak tespit eder: gerçek bir banka adresine yansıtılan XSS veya SQL enjeksiyonu kodu taşıyan bağlantılar.

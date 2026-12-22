@@ -9,6 +9,8 @@ namespace QRGuard.Core.Analyzers;
 /// </summary>
 public sealed partial class UrlLexicalAnalyzer
 {
+    private static readonly ShortenerAnalyzer Shorteners = new();
+
     private const int ExcessiveUrlLengthThreshold = 100;
     private const int HighEntropyMinLength = 30;
     private const double HighEntropyThreshold = 4.3;
@@ -117,8 +119,10 @@ public sealed partial class UrlLexicalAnalyzer
 
         var maxLen = Math.Max(payload.RawText.Trim().Length, normalizedUrl.Length);
         // Form servislerinde uzun ve karışık kimliği servis kendisi üretir; hazırlayan hakkında bir şey söylemez.
-        var isFormService = DomainAnalyzer.TryGetFormService(payload.Host, payload.Path, out _);
-        if (!isFormService && maxLen > ExcessiveUrlLengthThreshold)
+        // Aynı durum kısaltma servislerinin ve sahibi bilinen sitelerin ürettiği kodlar için de geçerlidir.
+        var idIsMadeByService = DomainAnalyzer.TryGetFormService(payload.Host, payload.Path, out _) ||
+                                DomainAnalyzer.IsKnownOwner(payload.Host) || Shorteners.IsKnownShortener(payload.Host);
+        if (!idIsMadeByService && maxLen > ExcessiveUrlLengthThreshold)
         {
             findings.Add(TechnicalFinding.CreateVerified(
                 FindingCodes.UrlExcessiveLength,
@@ -128,7 +132,7 @@ public sealed partial class UrlLexicalAnalyzer
         }
 
         var entropyTarget = BuildEntropyTarget(payload);
-        if (!isFormService && entropyTarget.Length >= HighEntropyMinLength)
+        if (!idIsMadeByService && entropyTarget.Length >= HighEntropyMinLength)
         {
             var entropy = ComputeShannonEntropy(entropyTarget);
             if (entropy >= HighEntropyThreshold)

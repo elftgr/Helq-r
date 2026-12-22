@@ -134,10 +134,18 @@ public sealed class MethodARuleEngine
         var appliedRules = new List<RuleContribution>();
         var seenCodes = new HashSet<string>(StringComparer.Ordinal);
         double totalScore = 0;
+        var all = findings.ToList();
+        // Kısaltılmış bağlantı zaten başka siteye yönlendirmek demektir; aynı olgu üç ayrı kuraldan puan almaz.
+        var isShortLink = all.Any(f => f is { IsVerified: true, Code: FindingCodes.UrlShortenerDetected });
 
-        foreach (var finding in findings)
+        foreach (var finding in all)
         {
             if (finding is null || !finding.IsVerified)
+            {
+                continue;
+            }
+
+            if (isShortLink && finding.Code is (FindingCodes.RedirectChainDetected or FindingCodes.RedirectCrossDomain))
             {
                 continue;
             }

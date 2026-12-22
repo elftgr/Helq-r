@@ -28,12 +28,14 @@ public sealed class DomainAnalyzer
     private static readonly Dictionary<string, string[]> BrandOfficialDomains = new(StringComparer.OrdinalIgnoreCase)
     {
         // Global teknoloji / sosyal medya
-        ["google"] = ["google.com", "google.com.tr", "googleapis.com", "gstatic.com", "accounts.google.com", "youtube.com", "youtu.be", "gmail.com", "forms.gle"],
+        ["google"] = ["google.com", "google.com.tr", "googleapis.com", "gstatic.com", "accounts.google.com", "youtube.com", "youtu.be", "gmail.com", "forms.gle",
+            // Yalnızca Google hizmetlerine açılan kısa adresler (harita, fotoğraf, takvim, işletme sayfası).
+            "maps.app.goo.gl", "photos.app.goo.gl", "calendar.app.google", "g.co", "g.page"],
         ["gmail"] = ["gmail.com", "google.com"],
         ["youtube"] = ["youtube.com", "youtu.be"],
         ["apple"] = ["apple.com", "icloud.com"],
         ["icloud"] = ["icloud.com", "apple.com"],
-        ["microsoft"] = ["microsoft.com", "live.com", "office.com", "outlook.com", "microsoftonline.com", "office365.com", "msn.com", "bing.com", "azure.com", "windows.com", "xbox.com", "cloud.microsoft"],
+        ["microsoft"] = ["microsoft.com", "live.com", "office.com", "outlook.com", "microsoftonline.com", "office365.com", "msn.com", "bing.com", "azure.com", "windows.com", "xbox.com", "cloud.microsoft", "mcas.ms"],
         ["office365"] = ["office.com", "microsoft.com", "microsoftonline.com", "office365.com", "cloud.microsoft"],
         ["paypal"] = ["paypal.com", "paypal.me"],
         ["amazon"] = ["amazon.com", "amazon.com.tr", "aws.amazon.com", "amazon.de", "amazon.co.uk"],
@@ -49,7 +51,7 @@ public sealed class DomainAnalyzer
         ["steampowered"] = ["steampowered.com"],
         ["steamcommunity"] = ["steamcommunity.com"],
         ["yahoo"] = ["yahoo.com"],
-        ["spotify"] = ["spotify.com"],
+        ["spotify"] = ["spotify.com", "spotify.link"],
         ["telegram"] = ["telegram.org", "t.me"],
         ["wikipedia"] = ["wikipedia.org"],
         ["openai"] = ["openai.com", "chatgpt.com"],
@@ -65,7 +67,7 @@ public sealed class DomainAnalyzer
         ["garantibbva"] = ["garantibbva.com.tr"],
         ["ziraat"] = ["ziraatbank.com.tr", "ziraat.com.tr", "ziraatkatilim.com.tr", "ziraatyatirim.com.tr", "ziraatemeklilik.com.tr"],
         ["ziraatbank"] = ["ziraatbank.com.tr"],
-        ["isbank"] = ["isbank.com.tr"],
+        ["isbank"] = ["isbank.com.tr", "isbankasi.com.tr"],
         ["akbank"] = ["akbank.com", "akbank.com.tr"],
         ["yapikredi"] = ["yapikredi.com.tr"],
         ["halkbank"] = ["halkbank.com.tr"],
@@ -78,7 +80,7 @@ public sealed class DomainAnalyzer
         ["turkcell"] = ["turkcell.com.tr"],
         ["vodafone"] = ["vodafone.com.tr", "vodafone.com"],
         ["turktelekom"] = ["turktelekom.com.tr"],
-        ["trendyol"] = ["trendyol.com"],
+        ["trendyol"] = ["trendyol.com", "trendyolexpress.com"],
         ["hepsiburada"] = ["hepsiburada.com"],
         ["sahibinden"] = ["sahibinden.com"],
         ["yemeksepeti"] = ["yemeksepeti.com"],
@@ -121,7 +123,7 @@ public sealed class DomainAnalyzer
         ["commbank"] = ["commbank.com.au"],
         ["westpac"] = ["westpac.com.au"],
         ["americanexpress"] = ["americanexpress.com", "aexp.com"],
-        ["mastercard"] = ["mastercard.com"],
+        ["mastercard"] = ["mastercard.com", "mastercard.com.tr"],
         ["venmo"] = ["venmo.com"],
         ["cashapp"] = ["cash.app", "cashapp.com"],
         ["zelle"] = ["zellepay.com"],
@@ -171,7 +173,7 @@ public sealed class DomainAnalyzer
         "appspot.com", "firebaseapp.com", "web.app", "github.io", "gitlab.io", "netlify.app", "vercel.app",
         "pages.dev", "workers.dev", "r2.dev", "herokuapp.com", "glitch.me", "repl.co", "replit.app", "replit.dev",
         "ngrok.io", "ngrok-free.app", "ngrok.app", "trycloudflare.com", "loca.lt", "blogspot.com", "wordpress.com",
-        "wixsite.com", "weebly.com", "000webhostapp.com", "azurewebsites.net", "onrender.com", "fly.dev", "surge.sh",
+        "wixsite.com", "weebly.com", "000webhostapp.com", "azurewebsites.net", "cloudapp.azure.com", "onrender.com", "fly.dev", "surge.sh",
         "square.site", "godaddysites.com", "webflow.io", "framer.website", "framer.app", "translate.goog",
         "storage.googleapis.com", "firebasestorage.googleapis.com", "s3.amazonaws.com", "blob.core.windows.net",
         "ipfs.io", "dweb.link", "carrd.co", "mystrikingly.com", "jimdosite.com", "site123.me",
@@ -198,7 +200,9 @@ public sealed class DomainAnalyzer
         ("forms.office.com", "/"),
         // Microsoft 365 uygulamalarının yeni resmi alan adı (learn.microsoft.com: cloud-microsoft-domain).
         ("forms.cloud.microsoft", "/"),
-        ("storage.googleapis.com", "/")
+        ("storage.googleapis.com", "/"),
+        ("www.surveymonkey.com", "/r/"),
+        ("tr.surveymonkey.com", "/r/")
     ];
 
     /// <summary>
@@ -236,7 +240,7 @@ public sealed class DomainAnalyzer
     }
 
     /// <summary>
-    /// Google veya Microsoft'un form servisi mi? Adres şirketin resmi adresidir ve uzun, karışık form kimliğini servis
+    /// Bilinen bir form servisi mi (Google, Microsoft, Typeform...)? Adres şirketin resmi adresidir ve uzun, karışık form kimliğini servis
     /// kendisi üretir; formu ise herkes hazırlayabilir.
     /// </summary>
     public static bool TryGetFormService(string? host, string? path, out string service)
@@ -246,6 +250,9 @@ public sealed class DomainAnalyzer
             {
                 "forms.office.com" or "forms.cloud.microsoft" => "Microsoft Forms",
                 "docs.google.com/forms" or "forms.gle" => "Google Forms",
+                "typeform.com" => "Typeform",
+                "jotform.com" => "Jotform",
+                "www.surveymonkey.com/r/" or "tr.surveymonkey.com/r/" => "SurveyMonkey",
                 _ => string.Empty
             }
             : string.Empty;
@@ -254,7 +261,11 @@ public sealed class DomainAnalyzer
 
     /// <summary>İki adres de aynı kurumun resmi adresi mi (ör. forms.office.com ve forms.cloud.microsoft)?</summary>
     public static bool AreSameOwner(string firstHost, string secondHost) =>
-        BrandOfficialDomains.Keys.Any(b => IsOfficialDomainForBrand(firstHost, b) && IsOfficialDomainForBrand(secondHost, b));
+        BrandOfficialDomains.Keys.Any(b => IsOfficialDomainForBrand(firstHost, b) && IsOfficialDomainForBrand(secondHost, b)) ||
+        (IsMeta(firstHost) && IsMeta(secondHost));
+
+    private static bool IsMeta(string host) =>
+        new[] { "facebook", "instagram", "whatsapp" }.Any(b => IsOfficialDomainForBrand(host, b));
 
     /// <summary>
     /// Kişisel blog platformları: gerçek veride büyük çoğunluğu meşru. Yalnızca kullanıcı etiketi marka adı
@@ -342,7 +353,42 @@ public sealed class DomainAnalyzer
     };
 
     /// <summary>Bir markaya bir harf uzaklıkta olsa da tek başına taklit sayılmayan sıradan kelimeler ("cloud" ve "icloud").</summary>
-    private static readonly HashSet<string> OrdinaryWords = new(StringComparer.OrdinalIgnoreCase) { "cloud" };
+    private static readonly HashSet<string> OrdinaryWords = new(StringComparer.OrdinalIgnoreCase) 
+    {
+        "cloud", "ecloud", "email", "mobile", "finance", "telegraph", "telegraf", "openapi",
+        "ibank", "homebank", "postal"
+    };
+
+    /// <summary>
+    /// Yalnızca kurumlara belgeyle verilen uzantılar (kamu, üniversite, belediye, okul, emniyet, ordu).
+    /// Herkes alamadığı için bu adreslerde marka taklidi aranmaz ve adres kalıbı modeli kullanılmaz.
+    /// </summary>
+    private static readonly string[] InstitutionSuffixes =
+        [".gov.tr", ".edu.tr", ".bel.tr", ".k12.tr", ".pol.tr", ".tsk.tr"];
+
+    /// <summary>
+    /// QR kodlarda sık görülen, kime ait olduğu bilinen hizmetler. Adres kalıbı modeli bunların kısa veya uzun
+    /// kimlikli bağlantılarını zararlı sanabildiği için karar kurallara bırakılır. Kara liste denetimi aynen sürer.
+    /// </summary>
+    private static readonly HashSet<string> WellKnownServices = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "zoom.us", "discord.com", "discord.gg", "pinterest.com", "biletix.com", "passo.com.tr", "ups.com", "uber.com",
+        "booking.com", "airbnb.com", "figma.com", "menti.com", "kahoot.it", "eventbrite.com", "stackoverflow.com",
+        "wikimedia.org", "telegraph.co.uk", "icicibank.com", "mercadolivre.com.br", "correios.com.br",
+        "enerjisa.com.tr", "epson.com.tr", "hp.com", "canon.com.tr", "samsung.com", "obilet.com", "enuygun.com",
+        "kizilay.org.tr", "ispark.istanbul", "istanbulkart.istanbul", "ibb.istanbul", "metro.istanbul", "iett.istanbul",
+        "ty.gl", "amzn.to", "amzn.eu"
+    };
+
+    /// <summary>Uzantısı yalnızca kurumlara verilen bir adres mi (ör. yildiz.edu.tr, gib.gov.tr)?</summary>
+    public static bool IsInstitutionDomain(string? host) =>
+        !string.IsNullOrWhiteSpace(host) &&
+        InstitutionSuffixes.Any(s => host.Trim().TrimEnd('.').EndsWith(s, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Sahibi bilinen adres mi: resmi marka, kurum uzantısı veya yaygın hizmet.</summary>
+    public static bool IsKnownOwner(string? host) =>
+        !string.IsNullOrWhiteSpace(host) &&
+        (IsOfficialBrandDomain(host) || IsInstitutionDomain(host) || WellKnownServices.Contains(GetRegistrableDomain(host)));
 
     /// <summary>
     /// Büyük küresel markaların ülke uzantılı resmi siteleri (ör. amazon.eg, yahoo.co.jp, google.de) için
@@ -455,6 +501,20 @@ public sealed class DomainAnalyzer
             }
         }
 
+        // 3) "yildiz.edu.tr.giris-yap.com": başta sahibi bilinen tam bir adres var ama asıl alan adı başkasının.
+        if (!IsKnownOwner(normalized))
+        {
+            for (var length = 2; length <= subLabels.Length; length++)
+            {
+                var candidate = string.Join('.', subLabels.Take(length));
+                if (IsKnownOwner(candidate))
+                {
+                    fakeDomain = candidate;
+                    return true;
+                }
+            }
+        }
+
         return false;
     }
 
@@ -511,7 +571,7 @@ public sealed class DomainAnalyzer
                 nameof(DomainAnalyzer)));
         }
 
-        if (!IsOfficialBrandDomain(idnHost) && TryDetectBrandImpersonation(idnHost, out var matchedBrand))
+        if (!IsKnownOwner(idnHost) && TryDetectBrandImpersonation(idnHost, out var matchedBrand))
         {
             findings.Add(TechnicalFinding.CreateVerified(
                 FindingCodes.DomainBrandImpersonation,
@@ -521,7 +581,7 @@ public sealed class DomainAnalyzer
                 new Dictionary<string, string> { ["brand"] = matchedBrand }));
         }
 
-        if (TryDetectTyposquatting(idnHost, out var typoBrand, out var typoLabel, out var typoMethod))
+        if (!IsKnownOwner(idnHost) && TryDetectTyposquatting(idnHost, out var typoBrand, out var typoLabel, out var typoMethod))
         {
             findings.Add(TechnicalFinding.CreateVerified(
                 FindingCodes.DomainTyposquatting,
@@ -710,6 +770,12 @@ public sealed class DomainAnalyzer
     private static bool TryDetectBrandImpersonation(string host, out string matchedBrand)
     {
         var registrable = GetRegistrableDomain(host);
+        // "ad.github.io" adresinde github platformun kendi adıdır; yalnızca kullanıcının seçtiği kısma bakılır.
+        if (GetFreeHostingSuffix(host) is { } platformSuffix)
+        {
+            host = host[..^(platformSuffix.Length + 1)];
+        }
+
         var hostLabels = host.Split('.', StringSplitOptions.RemoveEmptyEntries);
 
         foreach (var (brand, officialDomains) in BrandOfficialDomains)

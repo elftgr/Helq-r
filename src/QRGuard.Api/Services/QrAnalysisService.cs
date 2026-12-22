@@ -70,7 +70,9 @@ public sealed class QrAnalysisService
         var finalPayload = _parser.Parse(trace.FinalUrl);
         if (finalPayload.PayloadType != PayloadType.Url ||
             string.IsNullOrWhiteSpace(finalPayload.Host) ||
-            string.Equals(finalPayload.Host, original.Host, StringComparison.OrdinalIgnoreCase))
+            string.Equals(finalPayload.Host, original.Host, StringComparison.OrdinalIgnoreCase) ||
+            // Aynı site veya aynı kurum içindeki geçişte (ör. giriş sayfası) uzun adres ve "login" kelimesi olağandır.
+            !trace.CrossedDomain)
         {
             return [];
         }
@@ -205,8 +207,10 @@ public sealed class QrAnalysisService
         IReadOnlyList<string> hosts, IReadOnlyDictionary<string, IReadOnlyList<TechnicalFinding>> reputation) =>
         hosts.Select((host, i) =>
         {
+            bool NotListed(string h) => reputation.TryGetValue(h, out var r) &&
+                                        r.All(f => f.Code != FindingCodes.ReputationBlocklisted);
             var isFinal = i == hosts.Count - 1;
-            if (DomainAnalyzer.IsOfficialBrandDomain(host))
+            if (DomainAnalyzer.IsOfficialBrandDomain(host) || (DomainAnalyzer.IsKnownOwner(host) && NotListed(host)))
             {
                 return new RouteStop(host, isFinal, "official");
             }
@@ -408,6 +412,14 @@ public sealed class QrAnalysisService
             SeparateIntermediaryFromDestination(findings, routeStops, reputation, redirectResult, inspectionSummary);
 
             timings["reputation"] = stageWatch.ElapsedMilliseconds;
+        }
+
+        // Sertifikalar birkaç ayda bir yenilenir; yeni sertifika ancak site de yeniyse veya başka ciddi işaret varsa anlamlıdır.
+        if (!findings.Any(f => f.IsVerified && (f.Code == FindingCodes.DomainRecentlyRegistered ||
+                (f.Code != FindingCodes.UrlShortenerDetected && f.Code != FindingCodes.DomainFreeHosting &&
+                 MethodCHybridEngine.CriticalFindingCodes.Contains(f.Code)))))
+        {
+            findings.RemoveAll(f => f.Code == FindingCodes.TlsCertificateNew);
         }
 
         var features = _featureExtractor.Extract(payload, findings, redirectResult.Trace);

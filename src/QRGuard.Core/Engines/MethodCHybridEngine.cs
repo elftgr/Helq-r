@@ -103,9 +103,10 @@ public sealed class MethodCHybridEngine
             payload.PayloadType == PayloadType.Url &&
             !string.IsNullOrWhiteSpace(payload.Host) &&
             !hasCriticalFinding &&
-            DomainAnalyzer.IsOfficialBrandDomain(payload.Host);
+            DomainAnalyzer.IsKnownOwner(payload.Host) &&
+            methodA.AppliedRules.All(r => r.FindingCode != FindingCodes.RedirectCrossDomain);
 
-        // Google/Microsoft form servisi: adresin biçimini servis belirler, bu yüzden adres kalıbına bakan model yanıltıcıdır.
+        // Bilinen form servisi: adresin biçimini servis belirler, bu yüzden adres kalıbına bakan model yanıltıcıdır.
         // Başka bir siteye geçiş veya başka kritik bulgu varsa bu istisna uygulanmaz.
         var isFormService =
             payload.PayloadType == PayloadType.Url &&
@@ -141,9 +142,9 @@ public sealed class MethodCHybridEngine
         }
 
         string? floorReason = isVerifiedOfficialDomain
-            ? "Alan adı doğrulanmış resmi bir kurum alan adı; adres kalıbı puanı yerine yalnızca kural bulguları kullanıldı."
+            ? "Adresin sahibi bilinen bir kurum veya hizmet; adres kalıbı puanı yerine yalnızca kural bulguları kullanıldı."
             : isFormService
-                ? "Adres Google/Microsoft'un resmi form servisine ait; adres kalıbı puanı yerine yalnızca kural bulguları kullanıldı."
+                ? "Adres bilinen bir form servisine ait; adres kalıbı puanı yerine yalnızca kural bulguları kullanıldı."
                 : null;
         var criticalCodes = methodA.AppliedRules
             .Select(r => r.FindingCode)

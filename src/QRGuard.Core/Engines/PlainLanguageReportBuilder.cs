@@ -202,7 +202,11 @@ public sealed class PlainLanguageReportBuilder
 
         var codes = verified.Select(f => f.Code).ToHashSet(StringComparer.Ordinal);
         var notChecked = all.Where(f => !f.IsVerified)
-            .Select(f => NotCheckedSentences.GetValueOrDefault(f.Code, "Bir kontrol tamamlanamadı."))
+            .Select(f => f.Code == FindingCodes.ReputationCheckFailed
+                ? f.ObservedValue.StartsWith("Kara liste", StringComparison.Ordinal)
+                    ? "Kara listelere bakılamadı."
+                    : "Sitenin ne zaman açıldığı öğrenilemedi (birçok uzantı bu bilgiyi vermez)."
+                : NotCheckedSentences.GetValueOrDefault(f.Code, "Bir kontrol tamamlanamadı."))
             .Distinct()
             .ToList();
 
@@ -214,6 +218,7 @@ public sealed class PlainLanguageReportBuilder
         var isUrl = payload.PayloadType == PayloadType.Url;
         var siteUnreachable = all.Any(f => !f.IsVerified &&
             f.Code is FindingCodes.RedirectCheckTimeout or FindingCodes.RedirectCheckNetworkError or FindingCodes.RedirectCheckDnsFailed);
+        var knownOwner = isUrl && QRGuard.Core.Analyzers.DomainAnalyzer.IsKnownOwner(payload.Host);
         var intermediary = verified.FirstOrDefault(f => f.Code == FindingCodes.ReputationIntermediaryListed);
         var formService = verified.FirstOrDefault(f => f.Code == FindingCodes.DomainFreeHosting)
             ?.EvidenceMetadata.GetValueOrDefault("formService");
@@ -237,10 +242,15 @@ public sealed class PlainLanguageReportBuilder
             (RiskLevel.Medium, _) when formService is not null && reasons.All(r => r.Severity != "critical") =>
                 ("caution", "⚠️ Dikkatli olun",
                     $"Adres {formService} servisine ait ve resmi. Formu kimin hazırladığını ise adresten bilemeyiz; doldurmadan önce göndereni doğrulayın."),
+            (RiskLevel.Medium, true) when reasons.Count == 0 =>
+                ("caution", "⚠️ Dikkatli olun",
+                    "Belirli bir tehlike işareti bulmadık, ama adresin yazılışı daha önce görülen zararlı adreslere benziyor. Göndereni tanımıyorsanız bilgi girmeyin."),
             (RiskLevel.Medium, _) =>
                 ("caution", "⚠️ Dikkatli olun", "Kesin bir tehlike yok ama şüpheli işaretler var. Bilgi girmeden önce aşağıdakileri okuyun."),
             _ when reasons.Any(r => r.Severity == "critical") =>
                 ("caution", "⚠️ Dikkatli olun", "Puan düşük ama dikkat etmeniz gereken bir işaret var."),
+            _ when isUrl && siteUnreachable && knownOwner =>
+                ("caution", "⚠️ Adres güvenilir, sayfaya ulaşılamadı", "Adres bilinen bir kuruma ait, ama sayfayı şu an açamadığımız için içine bakamadık."),
             _ when isUrl && siteUnreachable =>
                 ("caution", "⚠️ Site kontrol edilemedi", "Siteye ulaşamadığımız için güvenli olduğunu doğrulayamadık. Açmanız gerekirse hiçbir bilgi girmeyin."),
             _ when reasons.Count > 0 =>
@@ -260,7 +270,7 @@ public sealed class PlainLanguageReportBuilder
             OpenBlockingCodes.Any(codes.Contains),
             BuildBlockReason(codes))
         {
-            MinorNotice = overallRisk == RiskLevel.Low && verdict == "caution" && !siteUnreachable &&
+            MinorNotice = overallRisk == RiskLevel.Low && verdict == "caution" && (!siteUnreachable || knownOwner) &&
                           !codes.Contains(FindingCodes.QrDestinationChanged) && reasons.All(r => r.Severity != "critical")
         };
     }
