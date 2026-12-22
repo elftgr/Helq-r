@@ -205,7 +205,8 @@ public sealed class RedirectTraceAnalyzer : IDisposable
                     redirectTransitions++;
 
                     var nextRegistrable = DomainAnalyzer.GetRegistrableDomain(nextUri.DnsSafeHost);
-                    if (!string.Equals(initialRegistrable, nextRegistrable, StringComparison.OrdinalIgnoreCase))
+                    if (!string.Equals(initialRegistrable, nextRegistrable, StringComparison.OrdinalIgnoreCase) &&
+                        !DomainAnalyzer.AreSameOwner(initialUri.DnsSafeHost, nextUri.DnsSafeHost))
                     {
                         crossedDomain = true;
                     }

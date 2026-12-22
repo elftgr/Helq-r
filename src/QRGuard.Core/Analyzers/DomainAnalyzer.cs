@@ -28,13 +28,13 @@ public sealed class DomainAnalyzer
     private static readonly Dictionary<string, string[]> BrandOfficialDomains = new(StringComparer.OrdinalIgnoreCase)
     {
         // Global teknoloji / sosyal medya
-        ["google"] = ["google.com", "google.com.tr", "googleapis.com", "gstatic.com", "accounts.google.com", "youtube.com", "gmail.com"],
+        ["google"] = ["google.com", "google.com.tr", "googleapis.com", "gstatic.com", "accounts.google.com", "youtube.com", "youtu.be", "gmail.com", "forms.gle"],
         ["gmail"] = ["gmail.com", "google.com"],
         ["youtube"] = ["youtube.com", "youtu.be"],
         ["apple"] = ["apple.com", "icloud.com"],
         ["icloud"] = ["icloud.com", "apple.com"],
-        ["microsoft"] = ["microsoft.com", "live.com", "office.com", "outlook.com", "microsoftonline.com", "office365.com", "msn.com", "bing.com", "azure.com", "windows.com", "xbox.com"],
-        ["office365"] = ["office.com", "microsoft.com", "microsoftonline.com", "office365.com"],
+        ["microsoft"] = ["microsoft.com", "live.com", "office.com", "outlook.com", "microsoftonline.com", "office365.com", "msn.com", "bing.com", "azure.com", "windows.com", "xbox.com", "cloud.microsoft"],
+        ["office365"] = ["office.com", "microsoft.com", "microsoftonline.com", "office365.com", "cloud.microsoft"],
         ["paypal"] = ["paypal.com", "paypal.me"],
         ["amazon"] = ["amazon.com", "amazon.com.tr", "aws.amazon.com", "amazon.de", "amazon.co.uk"],
         ["netflix"] = ["netflix.com", "netflixstudios.com", "nflxext.com"],
@@ -196,6 +196,8 @@ public sealed class DomainAnalyzer
         ("docs.google.com", "/forms"),
         ("forms.gle", "/"),
         ("forms.office.com", "/"),
+        // Microsoft 365 uygulamalarının yeni resmi alan adı (learn.microsoft.com: cloud-microsoft-domain).
+        ("forms.cloud.microsoft", "/"),
         ("storage.googleapis.com", "/")
     ];
 
@@ -232,6 +234,27 @@ public sealed class DomainAnalyzer
 
         return false;
     }
+
+    /// <summary>
+    /// Google veya Microsoft'un form servisi mi? Adres şirketin resmi adresidir ve uzun, karışık form kimliğini servis
+    /// kendisi üretir; formu ise herkes hazırlayabilir.
+    /// </summary>
+    public static bool TryGetFormService(string? host, string? path, out string service)
+    {
+        service = TryGetFreeHostingPlatform(host, path, out var platform)
+            ? platform switch
+            {
+                "forms.office.com" or "forms.cloud.microsoft" => "Microsoft Forms",
+                "docs.google.com/forms" or "forms.gle" => "Google Forms",
+                _ => string.Empty
+            }
+            : string.Empty;
+        return service.Length > 0;
+    }
+
+    /// <summary>İki adres de aynı kurumun resmi adresi mi (ör. forms.office.com ve forms.cloud.microsoft)?</summary>
+    public static bool AreSameOwner(string firstHost, string secondHost) =>
+        BrandOfficialDomains.Keys.Any(b => IsOfficialDomainForBrand(firstHost, b) && IsOfficialDomainForBrand(secondHost, b));
 
     /// <summary>
     /// Kişisel blog platformları: gerçek veride büyük çoğunluğu meşru. Yalnızca kullanıcı etiketi marka adı
@@ -317,6 +340,9 @@ public sealed class DomainAnalyzer
         "opensea", "kraken", "poste", "cashapp", "adobe", "swisscom", "westpac", "bradesco", "uniswap", "interac",
         "auspost", "chase", "santander", "barclays", "natwest", "onedrive", "xfinity", "tmobile", "snapchat"
     };
+
+    /// <summary>Bir markaya bir harf uzaklıkta olsa da tek başına taklit sayılmayan sıradan kelimeler ("cloud" ve "icloud").</summary>
+    private static readonly HashSet<string> OrdinaryWords = new(StringComparer.OrdinalIgnoreCase) { "cloud" };
 
     /// <summary>
     /// Büyük küresel markaların ülke uzantılı resmi siteleri (ör. amazon.eg, yahoo.co.jp, google.de) için
@@ -533,7 +559,9 @@ public sealed class DomainAnalyzer
                 FindingCategory.Domain,
                 idnHost == platform || platform.StartsWith(idnHost, StringComparison.Ordinal) ? platform : $"{platform} ({idnHost})",
                 nameof(DomainAnalyzer),
-                new Dictionary<string, string> { ["platform"] = platform }));
+                TryGetFormService(idnHost, payload.Path, out var formService)
+                    ? new Dictionary<string, string> { ["platform"] = platform, ["formService"] = formService }
+                    : new Dictionary<string, string> { ["platform"] = platform }));
         }
 
         var hyphenCount = host.Count(c => c == '-');
@@ -703,6 +731,11 @@ public sealed class DomainAnalyzer
 
             foreach (var label in hostLabels)
             {
+                if (OrdinaryWords.Contains(label))
+                {
+                    continue;
+                }
+
                 var normalizedLabel = NormalizeLeetSpeak(label);
                 if (normalizedLabel.Length >= 5 &&
                     ((substringAllowed && brand.Length >= 5 && normalizedLabel.Contains(brand, StringComparison.OrdinalIgnoreCase)) ||
@@ -922,6 +955,11 @@ public sealed class DomainAnalyzer
 
         foreach (var rawLabel in GetCandidateLabels(normalized))
         {
+            if (OrdinaryWords.Contains(rawLabel))
+            {
+                continue;
+            }
+
             var leet = NormalizeLeetSpeak(rawLabel);
             foreach (var brand in BrandOfficialDomains.Keys)
             {

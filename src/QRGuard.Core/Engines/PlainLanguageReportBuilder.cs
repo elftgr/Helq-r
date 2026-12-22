@@ -108,7 +108,9 @@ public sealed class PlainLanguageReportBuilder
         [FindingCodes.PageFormCrossDomainSubmit] = f => $"Sayfadaki form, girdiğiniz bilgileri başka bir siteye ({f.ObservedValue}) gönderiyor.",
         [FindingCodes.DomainEmbeddedTld] = f => $"Adresin başında '{Meta(f, "fake", "tanıdık bir site")}' yazıyor ama asıl alan adı {Meta(f, "real", "başka bir site")}. Bu, adresi gerçek gibi göstermek için yapılan bir hile.",
         [FindingCodes.UrlBrandInPath] = f => $"Bağlantıda '{Meta(f, "brand", "bir marka")}' adı ve giriş/doğrulama kelimeleri geçiyor ama site o markaya ait değil.",
-        [FindingCodes.DomainFreeHosting] = f => $"Site, herkesin ücretsiz sayfa açabildiği bir platformda ({Meta(f, "platform", f.ObservedValue)}). Adres büyük bir şirkete ait gibi görünse de sayfayı herhangi biri hazırlamış olabilir.",
+        [FindingCodes.DomainFreeHosting] = f => f.EvidenceMetadata.TryGetValue("formService", out var form)
+            ? $"Bu, {form} ile hazırlanmış bir form. Adres resmi, ama bu serviste herkes form açabilir; formu kimin hazırladığı adresten anlaşılmaz."
+            : $"Site, herkesin ücretsiz sayfa açabildiği bir platformda ({Meta(f, "platform", f.ObservedValue)}). Adres büyük bir şirkete ait gibi görünse de sayfayı herhangi biri hazırlamış olabilir.",
         [FindingCodes.UrlShortenerDetected] = f => $"Bu bir kısaltılmış bağlantı ({f.ObservedValue}). Gerçekte nereye gittiği adresinden anlaşılmaz.",
         [FindingCodes.DomainRecentlyRegistered] = f => $"Site çok yeni açılmış ({f.ObservedValue}). Sahte siteler genellikle birkaç günlüktür.",
         [FindingCodes.RedirectCrossDomain] = f => $"Bağlantı sizi başka bir siteye yönlendiriyor ({f.ObservedValue}).",
@@ -213,6 +215,8 @@ public sealed class PlainLanguageReportBuilder
         var siteUnreachable = all.Any(f => !f.IsVerified &&
             f.Code is FindingCodes.RedirectCheckTimeout or FindingCodes.RedirectCheckNetworkError or FindingCodes.RedirectCheckDnsFailed);
         var intermediary = verified.FirstOrDefault(f => f.Code == FindingCodes.ReputationIntermediaryListed);
+        var formService = verified.FirstOrDefault(f => f.Code == FindingCodes.DomainFreeHosting)
+            ?.EvidenceMetadata.GetValueOrDefault("formService");
         var (verdict, title, subtitle) = (overallRisk, isUrl) switch
         {
             _ when codes.Contains(FindingCodes.PayloadDeviceLink) || codes.Contains(FindingCodes.PageDeviceLink) =>
@@ -230,6 +234,9 @@ public sealed class PlainLanguageReportBuilder
             (RiskLevel.Medium, _) when intermediary is not null =>
                 ("caution", "⚠️ Dikkatli olun",
                     $"Kod şu an {Meta(intermediary, "finalHost", "başka bir site")} adresine gidiyor; {(Meta(intermediary, "finalStatus", "clean") == "official" ? "bu bilinen, resmi bir adres" : "orada bir sorun görmedik")}. Dikkat edilecek nokta, aradaki {Meta(intermediary, "matched", "yönlendirme")} servisi."),
+            (RiskLevel.Medium, _) when formService is not null && reasons.All(r => r.Severity != "critical") =>
+                ("caution", "⚠️ Dikkatli olun",
+                    $"Adres {formService} servisine ait ve resmi. Formu kimin hazırladığını ise adresten bilemeyiz; doldurmadan önce göndereni doğrulayın."),
             (RiskLevel.Medium, _) =>
                 ("caution", "⚠️ Dikkatli olun", "Kesin bir tehlike yok ama şüpheli işaretler var. Bilgi girmeden önce aşağıdakileri okuyun."),
             _ when reasons.Any(r => r.Severity == "critical") =>
@@ -247,7 +254,7 @@ public sealed class PlainLanguageReportBuilder
             title,
             subtitle,
             reasons.Take(5).ToList(),
-            BuildAdvice(codes, verdict),
+            BuildAdvice(codes, verdict, formService is not null),
             BuildPassedChecks(payload, codes, inspection, reputationChecked, siteUnreachable),
             notChecked,
             OpenBlockingCodes.Any(codes.Contains),
@@ -267,7 +274,7 @@ public sealed class PlainLanguageReportBuilder
                     ? "QR kod parçalara bölünmüş olduğu için açma engellendi."
                     : null;
 
-    private static List<string> BuildAdvice(HashSet<string> codes, string verdict)
+    private static List<string> BuildAdvice(HashSet<string> codes, string verdict, bool isForm)
     {
         var advice = new List<string>();
 
@@ -289,8 +296,15 @@ public sealed class PlainLanguageReportBuilder
             advice.Add("Kodun sahibine (işletme, okul, kurum) hedefin neden değiştiğini sorun; öğrenene kadar bilgi girmeyin.");
         }
 
-        if (Any(FindingCodes.DomainTyposquatting, FindingCodes.DomainBrandImpersonation, FindingCodes.PageBrandContentMismatch,
-                FindingCodes.DomainTldTypo, FindingCodes.DomainFreeHosting, FindingCodes.DomainEmbeddedTld, FindingCodes.UrlBrandInPath))
+        if (isForm)
+        {
+            advice.Add("Formun, adı geçen kurumun kendi sitesinde veya resmi hesabında duyurulduğunu kontrol edin.");
+            advice.Add("Bir form sizden şifre, kart bilgisi veya SMS ile gelen kodu isterse doldurmayın.");
+        }
+
+        if ((!isForm && Any(FindingCodes.DomainFreeHosting)) ||
+            Any(FindingCodes.DomainTyposquatting, FindingCodes.DomainBrandImpersonation, FindingCodes.PageBrandContentMismatch,
+                FindingCodes.DomainTldTypo, FindingCodes.DomainEmbeddedTld, FindingCodes.UrlBrandInPath))
         {
             advice.Add("Kuruma ulaşmak istiyorsanız resmi uygulamasını kullanın veya adresini tarayıcıya kendiniz yazın.");
         }

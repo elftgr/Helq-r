@@ -124,7 +124,7 @@ Aşağıdaki 5 kod yalnızca tamamlanamayan kontrolleri kullanıcıya şeffaf bi
 | `PAGE_AUTO_DOWNLOAD` | 40 | `.apk`, `.exe` vb. doğrudan dosya indirme |
 | `REDIRECT_DOWNGRADE_TO_HTTP` | 40 | HTTPS'ten HTTP'ye düşürme (önceki 25'ten yükseltildi) |
 | `PAGE_FORM_CROSS_DOMAIN_SUBMIT` | 35 | Bilgi formu başka bir alan adına gönderiyor |
-| `DOMAIN_FREE_HOSTING` | 30 | appspot.com, web.app, github.io, netlify.app, sites.google.com, docs.google.com/forms vb. |
+| `DOMAIN_FREE_HOSTING` | 30 | appspot.com, web.app, github.io, netlify.app, sites.google.com, docs.google.com/forms, forms.cloud.microsoft vb. Google ve Microsoft form servislerinde uzunluk/entropi bulgusu üretilmez ve hibrit skor yalnızca kurallardan hesaplanır |
 | `DOMAIN_RECENTLY_REGISTERED` | 25 | RDAP kayıt tarihi 30 günden yeni |
 | `PAGE_HIDDEN_IFRAME` | 20 | 0 boyutlu / gizli iframe |
 | `PAGE_OBFUSCATED_SCRIPT` | 20 | `eval(atob(`, `document.write(unescape(`, uzun `fromCharCode` dizileri |

@@ -116,7 +116,9 @@ public sealed partial class UrlLexicalAnalyzer
         }
 
         var maxLen = Math.Max(payload.RawText.Trim().Length, normalizedUrl.Length);
-        if (maxLen > ExcessiveUrlLengthThreshold)
+        // Form servislerinde uzun ve karışık kimliği servis kendisi üretir; hazırlayan hakkında bir şey söylemez.
+        var isFormService = DomainAnalyzer.TryGetFormService(payload.Host, payload.Path, out _);
+        if (!isFormService && maxLen > ExcessiveUrlLengthThreshold)
         {
             findings.Add(TechnicalFinding.CreateVerified(
                 FindingCodes.UrlExcessiveLength,
@@ -126,7 +128,7 @@ public sealed partial class UrlLexicalAnalyzer
         }
 
         var entropyTarget = BuildEntropyTarget(payload);
-        if (entropyTarget.Length >= HighEntropyMinLength)
+        if (!isFormService && entropyTarget.Length >= HighEntropyMinLength)
         {
             var entropy = ComputeShannonEntropy(entropyTarget);
             if (entropy >= HighEntropyThreshold)

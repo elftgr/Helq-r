@@ -105,7 +105,15 @@ public sealed class MethodCHybridEngine
             !hasCriticalFinding &&
             DomainAnalyzer.IsOfficialBrandDomain(payload.Host);
 
-        if (isVerifiedOfficialDomain)
+        // Google/Microsoft form servisi: adresin biçimini servis belirler, bu yüzden adres kalıbına bakan model yanıltıcıdır.
+        // Başka bir siteye geçiş veya başka kritik bulgu varsa bu istisna uygulanmaz.
+        var isFormService =
+            payload.PayloadType == PayloadType.Url &&
+            DomainAnalyzer.TryGetFormService(payload.Host, payload.Path, out _) &&
+            methodA.AppliedRules.All(r => r.FindingCode != FindingCodes.RedirectCrossDomain &&
+                (r.FindingCode == FindingCodes.DomainFreeHosting || !CriticalFindingCodes.Contains(r.FindingCode)));
+
+        if (isVerifiedOfficialDomain || isFormService)
         {
             // Resmi marka alan adında (ör. garantibbva.com.tr) adres kalıbı "giriş/şifre" içerse bile
             // bu beklenen bir durumdur; karar yalnızca doğrulanabilir kural bulgularına bırakılır.
@@ -134,7 +142,9 @@ public sealed class MethodCHybridEngine
 
         string? floorReason = isVerifiedOfficialDomain
             ? "Alan adı doğrulanmış resmi bir kurum alan adı; adres kalıbı puanı yerine yalnızca kural bulguları kullanıldı."
-            : null;
+            : isFormService
+                ? "Adres Google/Microsoft'un resmi form servisine ait; adres kalıbı puanı yerine yalnızca kural bulguları kullanıldı."
+                : null;
         var criticalCodes = methodA.AppliedRules
             .Select(r => r.FindingCode)
             .Where(CriticalFindingCodes.Contains)
