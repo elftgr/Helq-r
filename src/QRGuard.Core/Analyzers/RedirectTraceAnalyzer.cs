@@ -302,6 +302,13 @@ public sealed class RedirectTraceAnalyzer : IDisposable
             }
         }
 
+        // Arada http'ye uğrayıp aynı sitenin https adresinde biten yol, kullanıcıyı şifresiz sayfada bırakmaz.
+        if (downgradedToHttp && completed && !crossedDomain && finalUrl is not null &&
+            finalUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            downgradedToHttp = false;
+        }
+
         // Sitenin kendi içindeki geçişler (giriş sayfası, dil seçimi, www) olağandır; yalnızca başka siteye geçiş bildirilir.
         if (redirectTransitions >= 1 && (crossedDomain || downgradedToHttp || !completed))
         {
@@ -311,13 +318,6 @@ public sealed class RedirectTraceAnalyzer : IDisposable
                 FindingCategory.Redirect,
                 $"{redirectTransitions} yönlendirme -> {chainTarget}",
                 nameof(RedirectTraceAnalyzer)));
-        }
-
-        // Arada http'ye uğrayıp aynı sitenin https adresinde biten yol, kullanıcıyı şifresiz sayfada bırakmaz.
-        if (downgradedToHttp && completed && !crossedDomain && finalUrl is not null &&
-            finalUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-        {
-            downgradedToHttp = false;
         }
 
         if (crossedDomain)

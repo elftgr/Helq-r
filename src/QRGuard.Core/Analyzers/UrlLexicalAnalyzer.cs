@@ -189,7 +189,7 @@ public sealed partial class UrlLexicalAnalyzer
         AddInjectionFinding(findings, PathTraversalRegex(), decodedTail, FindingCodes.UrlPathTraversal);
 
         var matchedKeywords = FindSuspiciousKeywords(payload, isIpHost);
-        if (matchedKeywords.Count > 0)
+        if (matchedKeywords.Count > 0 && !DomainAnalyzer.IsInstitutionDomain(payload.Host))
         {
             findings.Add(TechnicalFinding.CreateVerified(
                 FindingCodes.UrlSuspiciousKeyword,

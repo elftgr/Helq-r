@@ -1,8 +1,8 @@
-import { analyzePayload, fetchHealth, logExperimentDecision } from "./api-client.js?v=20261222d";
-import { knownDestinationsFor, rememberDestinations } from "./destination-memory.js?v=20261222d";
-import { QrMatrix } from "./qr-matrix.js?v=20261222d";
-import { EXTRA_CODES, SCENES, sceneCards } from "./scenes.js?v=20261222d";
-import { CameraQrScanner, decodeImageFiles } from "./qr-scanner.js?v=20261222d";
+import { analyzePayload, fetchHealth, logExperimentDecision } from "./api-client.js?v=20261222e";
+import { knownDestinationsFor, rememberDestinations } from "./destination-memory.js?v=20261222e";
+import { QrMatrix } from "./qr-matrix.js?v=20261222e";
+import { EXTRA_CODES, SCENES, sceneCards } from "./scenes.js?v=20261222e";
+import { CameraQrScanner, decodeImageFiles } from "./qr-scanner.js?v=20261222e";
 import {
     applyModeVisibility,
     renderCitizenReport,
@@ -13,7 +13,7 @@ import {
     renderRedirectTrace,
     renderScannedCodes,
     renderSettings
-} from "./renderers.js?v=20261222d";
+} from "./renderers.js?v=20261222e";
 
 const state = {
     mode: "Compare",
@@ -283,7 +283,8 @@ document.querySelectorAll(".mode-btn").forEach((btn) => {
 
 document.querySelectorAll(".sample-chip").forEach((chip) => {
     chip.addEventListener("click", () => {
-        manualInput.value = chip.dataset.sample || "";
+        // Hesap bağlama örneği sayfada yazılı durmaz; yoksa HELQ-R kendi adresini de bu saldırı sanır.
+        manualInput.value = SCENES.find((s) => s.id === chip.dataset.scene)?.payload || chip.dataset.sample || "";
         runAnalysis();
     });
 });

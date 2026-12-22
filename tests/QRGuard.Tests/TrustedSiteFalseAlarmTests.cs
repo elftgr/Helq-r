@@ -149,4 +149,30 @@ public class TrustedSiteFalseAlarmTests
         Assert.Empty(report.Reasons);
         Assert.Contains("Belirli bir tehlike işareti bulmadık", report.VerdictSubtitle);
     }
+
+    [Fact]
+    public async Task UniversityLoginPage_IsSafe()
+    {
+        const string start = "https://odtuclass.metu.edu.tr/login/index.php";
+        var response = await AnalyzeAsync(start,
+            (start, "http://odtuclass2026f.metu.edu.tr/login/index.php"),
+            ("http://odtuclass2026f.metu.edu.tr/login/index.php", "https://odtuclass2026f.metu.edu.tr/login/index.php"));
+
+        Assert.Equal("safe", response.CitizenReport!.Verdict);
+    }
+
+    /// <summary>HELQ-R'ın kendi ana sayfası, içindeki örnekler yüzünden saldırı sayfası sayılmamalı.</summary>
+    [Fact]
+    public void OwnHomePage_IsNotReportedAsAttack()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "QRGuard.sln")))
+        {
+            directory = directory.Parent;
+        }
+
+        var html = File.ReadAllText(Path.Combine(directory!.FullName, "src/QRGuard.Api/wwwroot/index.html"));
+
+        Assert.Empty(PageInspectionAnalyzer.AnalyzeHtmlForTests(new Uri("https://helq-r.onrender.com/"), html));
+    }
 }

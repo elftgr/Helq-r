@@ -1,4 +1,4 @@
-import { QrMatrix } from "./qr-matrix.js?v=20261222d";
+import { QrMatrix } from "./qr-matrix.js?v=20261222e";
 
 export function escapeHtml(value) {
     return String(value ?? "")
