@@ -52,7 +52,8 @@ public sealed class PlainLanguageReportBuilder
     [
         FindingCodes.PayloadDeviceLink, FindingCodes.PageDeviceLink, FindingCodes.QrNestedCodes,
         FindingCodes.QrSplitReassembled, FindingCodes.QrDestinationChanged, FindingCodes.PayloadDeviceCodeLogin,
-        FindingCodes.ReputationBlocklisted, FindingCodes.PayloadDangerousScheme, FindingCodes.PageInsecureCredentialForm,
+        FindingCodes.ReputationBlocklisted, FindingCodes.ReputationIntermediaryListed,
+        FindingCodes.PayloadDangerousScheme, FindingCodes.PageInsecureCredentialForm,
         FindingCodes.PageBrandContentMismatch, FindingCodes.DomainTyposquatting, FindingCodes.DomainTldTypo,
         FindingCodes.UrlXssPayload, FindingCodes.UrlSqliPayload, FindingCodes.RedirectDowngradeToHttp,
         FindingCodes.PageSensitiveOverHttp, FindingCodes.PageAutoDownload, FindingCodes.TlsCertificateInvalid,
@@ -70,10 +71,12 @@ public sealed class PlainLanguageReportBuilder
     {
         [FindingCodes.ReputationBlocklisted] = f => Meta(f, "source", "Usom") switch
         {
-            "ThreatIntel" => "Bu adres, uluslararası tehdit istihbaratı listelerinde zararlı yazılım, oltalama veya dolandırıcılık sitesi olarak kayıtlı.",
-            "Local" => "Bu adres, kurumunuzun yerel kara listesinde zararlı olarak işaretlenmiş.",
-            _ => "Bu adres, Türkiye'nin resmi siber güvenlik merkezi USOM tarafından zararlı olarak listelenmiş."
+            "ThreatIntel" => $"{ListedAddress(f)}, uluslararası tehdit istihbaratı listelerinde zararlı yazılım, oltalama veya dolandırıcılık sitesi olarak kayıtlı.",
+            "Local" => $"{ListedAddress(f)}, kurumunuzun yerel kara listesinde zararlı olarak işaretlenmiş.",
+            _ => $"{ListedAddress(f)}, Türkiye'nin resmi siber güvenlik merkezi USOM tarafından zararlı olarak listelenmiş."
         },
+        [FindingCodes.ReputationIntermediaryListed] = f =>
+            $"Kod, {Meta(f, "matched", "ortak bir yönlendirme servisi")} adlı ortak bir yönlendirme servisinden geçiyor ve bu servisin adı uluslararası riskli adres listesinde. Şu an gittiği {Meta(f, "finalHost", "son durak")} ise {(Meta(f, "finalStatus", "clean") == "official" ? "bilinen, resmi bir adres" : "bu listelerde yok")}.",
         [FindingCodes.PayloadDangerousScheme] = _ => "Bu QR kod bir web sitesi değil, telefonunuzda kod çalıştırmaya çalışan bir komut içeriyor.",
         [FindingCodes.PayloadDeviceLink] = f => $"Bu QR kod bir site açmıyor; {Meta(f, "service", "mesajlaşma")} hesabınızı başka birinin cihazına bağlıyor.",
         [FindingCodes.PageDeviceLink] = f => $"Açılan sayfa sizi {Meta(f, "service", "mesajlaşma")} hesabınızı başka bir cihaza bağlayan bir adrese gönderiyor.",
@@ -119,6 +122,7 @@ public sealed class PlainLanguageReportBuilder
     private static readonly Dictionary<string, string> Consequences = new(StringComparer.Ordinal)
     {
         [FindingCodes.ReputationBlocklisted] = "Bu siteye girenlerin bilgileri çalındığı veya cihazlarına zararlı yazılım bulaştığı daha önce tespit edildi.",
+        [FindingCodes.ReputationIntermediaryListed] = "Kodu oluşturan kişi hedefi sonradan değiştirebilir. Aynı kod yarın sizi başka bir siteye götürebilir.",
         [FindingCodes.PayloadDangerousScheme] = "Telefonunuzda sizin izniniz olmadan işlem yapılabilir.",
         [FindingCodes.PayloadDeviceLink] = "Bağlanan kişi mesajlarınızı okuyabilir ve sizin adınıza yazabilir. Siz telefonunuzda bir şey fark etmeyebilirsiniz.",
         [FindingCodes.PageDeviceLink] = "Bağlanan kişi mesajlarınızı okuyabilir ve sizin adınıza yazabilir. Siz telefonunuzda bir şey fark etmeyebilirsiniz.",
@@ -196,9 +200,15 @@ public sealed class PlainLanguageReportBuilder
             .Distinct()
             .ToList();
 
+        if (inspection is { Completed: true } && HidPage(inspection))
+        {
+            notChecked.Add("Sayfanın içine bakılamadı: site, kontrolümüze sayfayı göstermeyip başka bir adrese yönlendirdi.");
+        }
+
         var isUrl = payload.PayloadType == PayloadType.Url;
         var siteUnreachable = all.Any(f => !f.IsVerified &&
             f.Code is FindingCodes.RedirectCheckTimeout or FindingCodes.RedirectCheckNetworkError or FindingCodes.RedirectCheckDnsFailed);
+        var intermediary = verified.FirstOrDefault(f => f.Code == FindingCodes.ReputationIntermediaryListed);
         var (verdict, title, subtitle) = (overallRisk, isUrl) switch
         {
             _ when codes.Contains(FindingCodes.PayloadDeviceLink) || codes.Contains(FindingCodes.PageDeviceLink) =>
@@ -213,6 +223,9 @@ public sealed class PlainLanguageReportBuilder
                 ("info", "Bu QR kod bir bağlantı değil", "İçerik yalnızca metin; açılacak bir site yok."),
             (RiskLevel.High, _) =>
                 ("danger", "🛑 Bu bağlantıyı açmayın", "Sahte veya zararlı bir siteye ait güçlü işaretler bulundu."),
+            (RiskLevel.Medium, _) when intermediary is not null =>
+                ("caution", "⚠️ Dikkatli olun",
+                    $"Kod şu an {Meta(intermediary, "finalHost", "başka bir site")} adresine gidiyor; {(Meta(intermediary, "finalStatus", "clean") == "official" ? "bu bilinen, resmi bir adres" : "orada bir sorun görmedik")}. Dikkat edilecek nokta, aradaki {Meta(intermediary, "matched", "yönlendirme")} servisi."),
             (RiskLevel.Medium, _) =>
                 ("caution", "⚠️ Dikkatli olun", "Kesin bir tehlike yok ama şüpheli işaretler var. Bilgi girmeden önce aşağıdakileri okuyun."),
             _ when reasons.Any(r => r.Severity == "critical") =>
@@ -291,6 +304,12 @@ public sealed class PlainLanguageReportBuilder
             advice.Add("Bu bağlantı, gerçek bir siteye saldırmak için hazırlanmış. Açmayın; QR kodun asıl sahibine bildirin.");
         }
 
+        if (Any(FindingCodes.ReputationIntermediaryListed))
+        {
+            advice.Add("Açtığınızda adres çubuğunda yukarıda yazan son durağı görmüyorsanız sayfayı kapatın.");
+            advice.Add("Aynı kodu başka bir gün okutacaksanız önce yeniden kontrol edin; hedefi değişmiş olabilir.");
+        }
+
         if (Any(FindingCodes.UrlShortenerDetected))
         {
             advice.Add("Kısaltılmış bağlantılarda gideceğiniz yeri yukarıdaki 'Yönlendirme Zinciri' bölümünden kontrol edin.");
@@ -335,20 +354,34 @@ public sealed class PlainLanguageReportBuilder
             passed.Add("Bilinen bir banka veya kurumu taklit eden bir adres bulunmadı.");
         }
 
-        if (inspection is { Completed: true })
+        if (inspection is { TitleFromVideoService: true })
+        {
+            passed.Add("Video YouTube'da bulundu ve başlığı okundu.");
+        }
+
+        // 3xx yanıtta sayfanın kendisi görülmemiştir; "form yok" denemez.
+        if (inspection is { Completed: true } && !HidPage(inspection))
         {
             passed.Add(inspection.HasPasswordField || inspection.HasCardField || inspection.HasIdentityField
                 ? "Sayfa güvenli ön ziyaretle incelendi (sayfada bilgi isteyen bir form var)."
                 : "Sayfa güvenli ön ziyaretle incelendi; şifre veya kart bilgisi isteyen bir form yok.");
         }
 
-        if (reputationChecked && !codes.Contains(FindingCodes.ReputationBlocklisted))
+        if (reputationChecked && !codes.Contains(FindingCodes.ReputationBlocklisted) &&
+            !codes.Contains(FindingCodes.ReputationIntermediaryListed))
         {
             passed.Add("Adres USOM ve tehdit istihbaratı kara listelerinde yok.");
         }
 
         return passed;
     }
+
+    private static bool HidPage(PageInspectionSummary inspection) => inspection.StatusCode is >= 300 and < 400;
+
+    private static string ListedAddress(TechnicalFinding f) =>
+        f.EvidenceMetadata.TryGetValue("matched", out var matched) && !string.IsNullOrWhiteSpace(matched)
+            ? $"Bu adres ({matched})"
+            : "Bu adres";
 
     private static string Meta(TechnicalFinding f, string key, string fallback) =>
         f.EvidenceMetadata.TryGetValue(key, out var v) && !string.IsNullOrWhiteSpace(v) ? v : fallback;

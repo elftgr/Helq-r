@@ -1,4 +1,4 @@
-import { QrMatrix } from "./qr-matrix.js?v=20261222c";
+import { QrMatrix } from "./qr-matrix.js?v=20261222d";
 
 export function escapeHtml(value) {
     return String(value ?? "")
@@ -102,8 +102,8 @@ function redirectsAway(inspection) {
 }
 
 function pageTitleHtml(inspection) {
-    if (inspection?.completed && inspection.pageTitle && !redirectsAway(inspection)) {
-        return `<div class="dest-title"><span>Sayfanın başlığı</span><strong>${escapeHtml(inspection.pageTitle)}</strong></div>`;
+    if (inspection?.completed && inspection.pageTitle) {
+        return `<div class="dest-title"><span>${inspection.titleFromVideoService ? "Açılacak videonun başlığı" : "Sayfanın başlığı"}</span><strong>${escapeHtml(inspection.pageTitle)}</strong></div>`;
     }
     let why = "Sayfa kendine bir başlık yazmamış.";
     if (!inspection) {
@@ -116,19 +116,48 @@ function pageTitleHtml(inspection) {
     return `<p class="dest-none">${escapeHtml(why)}</p>`;
 }
 
+const STOP_STATUS = {
+    official: () => "Bilinen, resmi bir adres",
+    clean: () => "Kara listelerde yok",
+    listed: (s) => `Riskli listede${s.listName ? `: ${s.listName}` : ""}`,
+    unchecked: () => "Kara listeye bakılamadı"
+};
+
+// Son durak ve aradaki adresler ayrı satırlarda: hangisinin riskli olduğu karışmasın.
+function routeHtml(stops, firstHost, host) {
+    const rows = stops.length > 1
+        ? [...stops].reverse()
+        : [{ host, isFinal: true, status: "unchecked" }, { host: firstHost, isFinal: false, status: "unchecked" }];
+    return `<ul class="dest-route">${rows.map((s) => `
+        <li class="${s.status === "listed" ? "listed" : ""}">
+          <span class="route-role">${s.isFinal ? "Son durak" : "Aradaki adres"}</span>
+          <span class="route-host mono">${escapeHtml(s.host)}</span>
+          <span class="route-state">${s.status === "listed" ? ICONS.warn : ""}${escapeHtml((STOP_STATUS[s.status] || STOP_STATUS.unchecked)(s))}</span>
+        </li>`).join("")}</ul>`;
+}
+
 function webDestination(response, target) {
     const trace = response.redirectTrace;
     const host = hostOf(target);
     const [sub, main] = splitHost(host);
     const firstHost = hostOf(response.payload.normalizedUrl);
-    const hops = trace?.finalUrl && firstHost && firstHost !== host
-        ? `<div class="dest-path"><span class="mono">${escapeHtml(firstHost)}</span><i class="path-line" aria-hidden="true"></i><span class="mono">${escapeHtml(host)}</span></div>`
-        : "";
+    const moved = Boolean(trace?.finalUrl && firstHost && firstHost !== host);
+    const stops = response.routeStops || [];
+    const official = stops.some((s) => s.isFinal && s.status === "official");
+    // YouTube gibi resmi siteler sunucuya sayfayı göstermeyip yönlendirebilir; izlenen son durak yine de doğrudur.
+    const verified = Boolean(trace?.finalUrl) && (official || !redirectsAway(response.pageInspection));
+    let label = "Kodda yazan adres (son durak doğrulanmadı)";
+    if (verified) {
+        label = "Bu kod sizi buraya götürüyor";
+    } else if (moved) {
+        label = "Kod buraya yönlendiriyor (son durak doğrulanmadı)";
+    }
+    const hops = moved ? routeHtml(stops, firstHost, host) : "";
     return {
-        label: trace?.finalUrl && !redirectsAway(response.pageInspection) ? "Bu kod sizi buraya götürüyor" : "Kodda yazan adres (son durak doğrulanmadı)",
+        label,
         name: `${sub ? `<span class="sub">${escapeHtml(sub)}</span>` : ""}<span class="main">${escapeHtml(main)}</span>`,
         length: host.length,
-        extra: hops + pageTitleHtml(response.pageInspection)
+        extra: pageTitleHtml(response.pageInspection) + hops
     };
 }
 

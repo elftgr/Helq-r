@@ -382,6 +382,12 @@ public sealed class MethodCResult
 }
 
 /// <summary>
+/// Yönlendirme yolundaki tek bir adres. <c>Status</c>: "official" (bilinen kurumun resmi adresi),
+/// "clean" (kara listelerde yok), "listed" (listede), "unchecked" (kontrol edilemedi veya istenmedi).
+/// </summary>
+public sealed record RouteStop(string Host, bool IsFinal, string Status, string? ListName = null);
+
+/// <summary>
 /// /api/analyze uç noktasından dönen tam analiz yanıtı.
 /// </summary>
 public sealed class AnalyzeResponse
@@ -408,6 +414,9 @@ public sealed class AnalyzeResponse
 
     /// <summary>Aynı görüntüde birden fazla kod varsa her birinin sonucu; tek kodda boş.</summary>
     public IReadOnlyList<ScannedCodeSummary> ScannedCodes { get; init; } = [];
+
+    /// <summary>Kodun geçtiği her adresin ayrı güvenlik durumu (kodda yazan adresten son durağa).</summary>
+    public IReadOnlyList<RouteStop> RouteStops { get; init; } = [];
 
     [JsonConstructor]
     public AnalyzeResponse(

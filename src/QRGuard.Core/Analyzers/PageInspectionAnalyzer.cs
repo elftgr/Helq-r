@@ -29,7 +29,8 @@ public sealed record PageInspectionSummary(
     string? CertificateProblem = null,
     long BytesRead = 0,
     long ElapsedMs = 0,
-    string? FailureReason = null);
+    string? FailureReason = null,
+    bool TitleFromVideoService = false);
 
 /// <summary>
 /// Güvenli ön ziyaret sonucu: doğrulanmış/doğrulanamayan bulgular ve özet.
@@ -116,6 +117,7 @@ public sealed partial class PageInspectionAnalyzer
             return Failed(url, validation.Reason ?? "Adres güvenlik politikası nedeniyle ziyaret edilmedi.", started);
         }
 
+        var requested = uri;
         var tls = new TlsCapture();
         using var client = CreateClient(tls);
 
@@ -165,12 +167,18 @@ public sealed partial class PageInspectionAnalyzer
             var isHtml = contentType is null || contentType.Contains("html", StringComparison.Ordinal) || LooksLikeHtml(html);
             var page = isHtml ? AnalyzeHtml(uri, html, findings) : new HtmlFacts(null, false, false, false, 0);
 
+            // 3xx yanıtın "302 Moved" gibi metni sayfanın başlığı değildir.
+            var title = (int)response.StatusCode is >= 300 and < 400 ? null : page.Title;
+            var videoTitle = YouTubeVideoId(requested) is { } videoId
+                ? await ReadYouTubeTitleAsync(client, videoId, timeout.Token).ConfigureAwait(false)
+                : null;
+
             return new PageInspectionResult(findings, new PageInspectionSummary(
                 uri.AbsoluteUri,
                 Completed: true,
                 StatusCode: (int)response.StatusCode,
                 ContentType: contentType,
-                PageTitle: page.Title,
+                PageTitle: videoTitle ?? title,
                 UsesHttps: uri.Scheme == Uri.UriSchemeHttps,
                 HasPasswordField: page.HasPassword,
                 HasCardField: page.HasCard,
@@ -181,7 +189,8 @@ public sealed partial class PageInspectionAnalyzer
                 CertificateValidTo: tls.ValidTo,
                 CertificateProblem: tls.Problem,
                 BytesRead: bytesRead,
-                ElapsedMs: started.ElapsedMilliseconds));
+                ElapsedMs: started.ElapsedMilliseconds,
+                TitleFromVideoService: videoTitle is not null));
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -212,6 +221,66 @@ public sealed partial class PageInspectionAnalyzer
         request.Headers.TryAddWithoutValidation("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5");
         request.Headers.TryAddWithoutValidation("Accept-Language", "tr-TR,tr;q=0.9,en;q=0.6");
         return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>YouTube video adresindeki 11 karakterlik video kimliği; video adresi değilse null.</summary>
+    internal static string? YouTubeVideoId(Uri uri)
+    {
+        var host = uri.DnsSafeHost.ToLowerInvariant();
+        var segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        string? id = null;
+        if (host == "youtu.be")
+        {
+            id = segments.FirstOrDefault();
+        }
+        else if (host is "youtube.com" or "www.youtube.com" or "m.youtube.com" or "music.youtube.com")
+        {
+            id = segments switch
+            {
+                ["watch"] => uri.Query.TrimStart('?').Split('&')
+                    .FirstOrDefault(p => p.StartsWith("v=", StringComparison.Ordinal))?[2..],
+                ["shorts" or "live" or "embed", var v, ..] => v,
+                _ => null
+            };
+        }
+
+        return id is { Length: 11 } && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ? id : null;
+    }
+
+    /// <summary>
+    /// YouTube sunuculara video sayfası yerine yönlendirme döndürebildiği için başlık, YouTube'un herkese açık
+    /// oEmbed servisinden okunur. Okunamazsa null döner; bu bir inceleme hatası sayılmaz.
+    /// </summary>
+    private async Task<string?> ReadYouTubeTitleAsync(HttpClient client, string videoId, CancellationToken cancellationToken)
+    {
+        var uri = new Uri("https://www.youtube.com/oembed?format=json&url=" +
+                          Uri.EscapeDataString($"https://www.youtube.com/watch?v={videoId}"));
+        try
+        {
+            if (!(await _ssrfGuard.ValidateUriAsync(uri, cancellationToken).ConfigureAwait(false)).IsAllowed)
+            {
+                return null;
+            }
+
+            using var response = await SendGetAsync(client, uri, cancellationToken).ConfigureAwait(false);
+            if (response.StatusCode != HttpStatusCode.OK)
+            {
+                return null;
+            }
+
+            var (json, _) = await ReadLimitedAsync(response, 64 * 1024, cancellationToken).ConfigureAwait(false);
+            using var document = System.Text.Json.JsonDocument.Parse(json);
+            return document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object &&
+                   document.RootElement.TryGetProperty("title", out var title) &&
+                   title.ValueKind == System.Text.Json.JsonValueKind.String &&
+                   !string.IsNullOrWhiteSpace(title.GetString())
+                ? title.GetString()!.Trim()
+                : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException or IOException)
+        {
+            return null;
+        }
     }
 
     private static Uri? SameSiteRedirectTarget(Uri current, HttpResponseMessage response)

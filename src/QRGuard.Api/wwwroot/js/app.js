@@ -1,8 +1,8 @@
-import { analyzePayload, fetchHealth, logExperimentDecision } from "./api-client.js?v=20261222c";
-import { knownDestinationsFor, rememberDestinations } from "./destination-memory.js?v=20261222c";
-import { QrMatrix } from "./qr-matrix.js?v=20261222c";
-import { EXTRA_CODES, SCENES, sceneCards } from "./scenes.js?v=20261222c";
-import { CameraQrScanner, decodeImageFiles } from "./qr-scanner.js?v=20261222c";
+import { analyzePayload, fetchHealth, logExperimentDecision } from "./api-client.js?v=20261222d";
+import { knownDestinationsFor, rememberDestinations } from "./destination-memory.js?v=20261222d";
+import { QrMatrix } from "./qr-matrix.js?v=20261222d";
+import { EXTRA_CODES, SCENES, sceneCards } from "./scenes.js?v=20261222d";
+import { CameraQrScanner, decodeImageFiles } from "./qr-scanner.js?v=20261222d";
 import {
     applyModeVisibility,
     renderCitizenReport,
@@ -13,7 +13,7 @@ import {
     renderRedirectTrace,
     renderScannedCodes,
     renderSettings
-} from "./renderers.js?v=20261222c";
+} from "./renderers.js?v=20261222d";
 
 const state = {
     mode: "Compare",

@@ -112,7 +112,8 @@ Aşağıdaki 5 kod yalnızca tamamlanamayan kontrolleri kullanıcıya şeffaf bi
 
 | Bulgu Kodu | Ağırlık | Ne zaman? |
 |---|---:|---|
-| `REPUTATION_BLOCKLISTED` | 100 | Alan adı USOM zararlı bağlantı listesinde (veya `data/blocklist.txt`) |
+| `REPUTATION_BLOCKLISTED` | 100 | Alan adı USOM, tehdit istihbaratı (HaGeZi TIF) veya yerel listede (`data/blocklist.txt`) |
+| `REPUTATION_INTERMEDIARY_LISTED` | 10 | Listede olan yalnızca aradaki ortak QR/kısaltma servisi (ör. `scan.page`) ve son durak doğrulanıp temiz çıktı. Yönlendirme bulgularıyla birlikte orta risk verir. USOM/yerel liste kaydı, tamamlanmayan iz, listedeki son durak, sayfasını göstermeyen son durak veya başka kritik bulgu varsa kullanılmaz; `REPUTATION_BLOCKLISTED` (100) geçerli kalır |
 | `URL_XSS_PAYLOAD` | 70 | URL'de `<script>`, `onerror=`, `javascript:`, `document.cookie` vb. (2 kat yüzde kodlaması çözülerek) |
 | `URL_SQLI_PAYLOAD` | 70 | URL'de `' OR '1'='1`, `UNION SELECT`, `; DROP TABLE`, `SLEEP(` vb. |
 | `PAGE_INSECURE_CREDENTIAL_FORM` | 70 | Şifre / kart / T.C. kimlik alanı HTTP sayfada veya HTTP adrese gönderiliyor |

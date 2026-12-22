@@ -1,4 +1,4 @@
-import { decodeAllCodes, reassembleSplitCode, reassembleSplitFiles } from "./qr-forensics.js?v=20261222c";
+import { decodeAllCodes, reassembleSplitCode, reassembleSplitFiles } from "./qr-forensics.js?v=20261222d";
 
 const MAX_FILES = 6;
 

@@ -15,6 +15,17 @@ public sealed class ShortenerAnalyzer
         "kisa.link", "l24.im", "t.ly", "clck.ru", "x.co"
     };
 
+    /// <summary>Herkesin hedefi değiştirilebilir QR kod üretebildiği ortak servislerin yönlendirme adresleri.</summary>
+    private static readonly HashSet<string> SharedQrServices = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "scan.page", "qrco.de", "me-qr.com"
+    };
+
+    /// <summary>Adres, çok sayıda kişinin ortak kullandığı bir QR yönlendirme veya kısaltma servisine mi ait?</summary>
+    public bool IsSharedRedirectService(string? host) =>
+        IsKnownShortener(host) ||
+        (!string.IsNullOrWhiteSpace(host) && SharedQrServices.Contains(DomainAnalyzer.GetRegistrableDomain(host)));
+
     /// <summary>
     /// Verilen host'un bilinen bir URL kısaltma servisine ait olup olmadığını kontrol eder.
     /// </summary>

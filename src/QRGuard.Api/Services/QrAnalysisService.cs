@@ -153,6 +153,7 @@ public sealed class QrAnalysisService
             primary.Features, primary.MethodA, primary.MethodB, primary.MethodC, watch.ElapsedMilliseconds,
             primary.PageInspection, primary.CitizenReport, primary.StageTimingsMs)
         {
+            RouteStops = primary.RouteStops,
             ScannedCodes = responses.Select(r => r.ScannedCodes[0] with { IsPrimary = ReferenceEquals(r, primary) }).ToList()
         };
     }
@@ -179,6 +180,94 @@ public sealed class QrAnalysisService
         }
 
         return [];
+    }
+
+    /// <summary>Kodda yazan adresten son durağa kadar geçilen alan adları (tekrarsız, sıralı).</summary>
+    private static IReadOnlyList<string> RouteHosts(string firstHost, RedirectTrace? trace, string finalHost)
+    {
+        var hosts = new List<string>();
+        foreach (var host in new[] { firstHost }.Concat((trace?.Hops ?? []).Select(h =>
+                     Uri.TryCreate(h.Url, UriKind.Absolute, out var u) ? u.Host : null)!))
+        {
+            if (!string.IsNullOrWhiteSpace(host) &&
+                !string.Equals(host, finalHost, StringComparison.OrdinalIgnoreCase) &&
+                !hosts.Contains(host, StringComparer.OrdinalIgnoreCase))
+            {
+                hosts.Add(host);
+            }
+        }
+
+        hosts.Add(finalHost);
+        return hosts;
+    }
+
+    private static List<RouteStop> BuildRouteStops(
+        IReadOnlyList<string> hosts, IReadOnlyDictionary<string, IReadOnlyList<TechnicalFinding>> reputation) =>
+        hosts.Select((host, i) =>
+        {
+            var isFinal = i == hosts.Count - 1;
+            if (DomainAnalyzer.IsOfficialBrandDomain(host))
+            {
+                return new RouteStop(host, isFinal, "official");
+            }
+
+            if (!reputation.TryGetValue(host, out var found))
+            {
+                return new RouteStop(host, isFinal, "unchecked");
+            }
+
+            if (found.FirstOrDefault(f => f.Code == FindingCodes.ReputationBlocklisted) is { } hit)
+            {
+                return new RouteStop(host, isFinal, "listed", hit.EvidenceMetadata.GetValueOrDefault("sourceName"));
+            }
+
+            var failed = found.Any(f => f.Code == FindingCodes.ReputationCheckFailed &&
+                                        f.ObservedValue.StartsWith("Kara liste", StringComparison.Ordinal));
+            return new RouteStop(host, isFinal, failed ? "unchecked" : "clean");
+        }).ToList();
+
+    /// <summary>
+    /// Listede olan yalnızca herkesin kullandığı bir QR/kısaltma servisiyse ve son durak doğrulanıp temiz çıktıysa
+    /// "zararlı adres" bulgusu yerine daha hafif "aracı servis listede" bulgusu konur. Şu durumlarda dokunulmaz:
+    /// USOM veya yerel liste kaydı, listedeki son durak, bilinmeyen aracı, tamamlanmayan iz, başka kritik bulgu,
+    /// ya da ön ziyarette sayfasını göstermeyip başka yere yollayan (tarayıcıya göre davranan) son durak.
+    /// </summary>
+    private void SeparateIntermediaryFromDestination(
+        List<TechnicalFinding> findings,
+        IReadOnlyList<RouteStop> stops,
+        IReadOnlyDictionary<string, IReadOnlyList<TechnicalFinding>> reputation,
+        RedirectAnalysisResult redirect,
+        PageInspectionSummary? inspection)
+    {
+        var final = stops[^1];
+        var listed = stops.Where(s => s.Status == "listed").ToList();
+        if (listed.Count == 0 || listed.Any(s => s.IsFinal) || stops.Any(s => s.Status == "unchecked"))
+        {
+            return;
+        }
+
+        var hits = listed.Select(s => reputation[s.Host].First(f => f.Code == FindingCodes.ReputationBlocklisted)).ToList();
+        var onlySharedServices = listed.All(s => _shortenerAnalyzer.IsSharedRedirectService(s.Host)) &&
+                                 hits.All(h => h.EvidenceMetadata.GetValueOrDefault("source") == nameof(BlocklistKind.ThreatIntel));
+        var traceVerified = redirect.Trace is { Completed: true, FinalUrl: not null, TimedOut: false, BlockedBySsrfGuard: false } &&
+                            redirect.Findings.All(f => f.IsVerified);
+        var destinationSeen = final.Status == "official" ||
+                              inspection is { Completed: true, StatusCode: >= 200 and < 300 };
+        var otherCritical = findings.Any(f => f.IsVerified &&
+            f.Code is not (FindingCodes.ReputationBlocklisted or FindingCodes.UrlShortenerDetected) &&
+            MethodCHybridEngine.CriticalFindingCodes.Contains(f.Code));
+        if (!onlySharedServices || !traceVerified || !destinationSeen || otherCritical)
+        {
+            return;
+        }
+
+        findings.RemoveAll(f => f.Code == FindingCodes.ReputationBlocklisted);
+        findings.Add(TechnicalFinding.CreateVerified(
+            FindingCodes.ReputationIntermediaryListed,
+            FindingCategory.Reputation,
+            hits[0].ObservedValue,
+            nameof(ReputationAnalyzer),
+            new Dictionary<string, string>(hits[0].EvidenceMetadata) { ["finalHost"] = final.Host, ["finalStatus"] = final.Status }));
     }
 
     private async Task<AnalyzeResponse> AnalyzePayloadAsync(
@@ -267,6 +356,7 @@ public sealed class QrAnalysisService
         // Güvenli ön ziyaret + itibar: yalnızca kullanıcı izin verdiyse ve URL http(s) ise.
         PageInspectionSummary? inspectionSummary = null;
         var reputationChecked = false;
+        IReadOnlyList<RouteStop> routeStops = [];
         if (IsWebUrl(payload))
         {
             stageWatch.Restart();
@@ -277,6 +367,13 @@ public sealed class QrAnalysisService
             var targetHost = Uri.TryCreate(targetUrl, UriKind.Absolute, out var targetUri) ? targetUri.Host : payload.Host;
             StartReputation(payload.Host);
             StartReputation(targetHost);
+
+            // Aradaki adresler de denetlenir; listedeki bir ara durak "temiz" diye geçiştirilmesin.
+            var routeHosts = RouteHosts(payload.Host!, redirectResult.Trace, targetHost!);
+            foreach (var host in routeHosts)
+            {
+                StartReputation(host);
+            }
 
             var inspectionTask = request.ShouldInspectPage && _pageInspector is not null && !unreachable
                 ? _pageInspector.InspectAsync(targetUrl, cancellationToken)
@@ -291,13 +388,24 @@ public sealed class QrAnalysisService
 
             timings["pageInspection"] = stageWatch.ElapsedMilliseconds;
 
-            foreach (var task in reputationTasks.Values)
+            // Son durağın bulguları önce eklenir: aynı kod iki adreste varsa rapor son durağı anlatır.
+            var reputation = new Dictionary<string, IReadOnlyList<TechnicalFinding>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var host in routeHosts.Reverse())
             {
+                if (!reputationTasks.TryGetValue(host, out var task))
+                {
+                    continue;
+                }
+
                 var repFindings = await task.ConfigureAwait(false);
+                reputation[host] = repFindings;
                 reputationChecked |= !repFindings.Any(f => f.Code == FindingCodes.ReputationCheckFailed &&
                     f.ObservedValue.StartsWith("Kara liste", StringComparison.Ordinal));
                 AddNew(findings, repFindings);
             }
+
+            routeStops = BuildRouteStops(routeHosts, reputation);
+            SeparateIntermediaryFromDestination(findings, routeStops, reputation, redirectResult, inspectionSummary);
 
             timings["reputation"] = stageWatch.ElapsedMilliseconds;
         }
@@ -353,6 +461,7 @@ public sealed class QrAnalysisService
             citizenReport: citizenReport,
             stageTimingsMs: timings)
         {
+            RouteStops = routeStops,
             ScannedCodes = scan is { OtherPayloads.Count: > 0 }
                 ? [SummarizeCode(payload, findings, features, redirectResult.Trace)]
                 : []

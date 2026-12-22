@@ -35,6 +35,7 @@ public sealed class MethodCHybridEngine
         FindingCodes.UrlShortenerDetected,
         FindingCodes.RedirectDowngradeToHttp,
         FindingCodes.ReputationBlocklisted,
+        FindingCodes.ReputationIntermediaryListed,
         FindingCodes.UrlXssPayload,
         FindingCodes.UrlSqliPayload,
         FindingCodes.PageInsecureCredentialForm,

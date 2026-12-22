@@ -47,6 +47,7 @@ public static class FindingCodes
 
     // İtibar (kara liste)
     public const string ReputationBlocklisted = "REPUTATION_BLOCKLISTED";
+    public const string ReputationIntermediaryListed = "REPUTATION_INTERMEDIARY_LISTED";
 
     // Shortener
     public const string UrlShortenerDetected = "URL_SHORTENER_DETECTED";
@@ -118,6 +119,7 @@ public static class FindingCodes
         TlsCertificateInvalid,
         TlsCertificateNew,
         ReputationBlocklisted,
+        ReputationIntermediaryListed,
         UrlShortenerDetected,
         RedirectChainDetected,
         RedirectCrossDomain,

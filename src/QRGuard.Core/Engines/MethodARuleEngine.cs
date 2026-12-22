@@ -36,6 +36,9 @@ public sealed class MethodARuleEngine
             [FindingCodes.DomainTldTypo] = 45,
             // Resmi kara listede (USOM) yer alan adres.
             [FindingCodes.ReputationBlocklisted] = 100,
+            // Listede olan yalnızca aradaki ortak QR/kısaltma servisi; son durak ayrıca kontrol edildi ve temiz.
+            // Yönlendirme bulgularıyla (10 + 20) birlikte orta risk verir; başka şüpheli işaret varsa yükselir.
+            [FindingCodes.ReputationIntermediaryListed] = 10,
             // URL içinde gerçek bir siteye yöneltilmiş saldırı kodu (yansıtılan XSS / SQL enjeksiyonu).
             [FindingCodes.UrlXssPayload] = 70,
             [FindingCodes.UrlSqliPayload] = 70,

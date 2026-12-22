@@ -206,8 +206,13 @@ body:not(.has-result) .needs-result { display: none; }
 .dest-title span { font-size: 15px; color: var(--muted); }
 .dest-title strong { font-size: clamp(20px, 2.1vw, 27px); line-height: 1.22; font-weight: 500; overflow-wrap: anywhere; }
 .dest-none { color: var(--ink-2); }
-.dest-path { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; font-size: 16px; }
-.path-line { flex: 0 0 72px; height: 8px; background: repeating-linear-gradient(90deg, var(--deep) 0 8px, transparent 8px 14px); animation: flow .7s linear infinite; }
+.dest-route { list-style: none; margin: 4px 0 0; padding: 0; font-size: 16px; }
+.dest-route li { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 2px 14px; padding: 10px 0; border-top: 1px solid color-mix(in srgb, var(--deep) 18%, transparent); }
+.dest-route .route-role { color: var(--ink-2); }
+.dest-route .route-host { overflow-wrap: anywhere; }
+.dest-route .route-state { grid-column: 2; display: flex; align-items: center; gap: 7px; color: var(--ink-2); }
+.dest-route .route-state svg { width: 18px; height: 18px; flex: none; }
+.dest-route .listed .route-state { color: var(--deep); font-weight: 500; }
 @keyframes flow { from { background-position-x: 0; } to { background-position-x: 14px; } }
 .verdict { display: flex; flex-direction: column; justify-content: space-between; gap: 22px; padding: 28px; border-radius: 22px; background: var(--deep); color: #fff; }
 .verdict-glyph { width: min(170px, 60%); aspect-ratio: 1; color: #fff; }

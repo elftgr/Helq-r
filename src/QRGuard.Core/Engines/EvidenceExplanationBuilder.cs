@@ -291,9 +291,14 @@ public sealed class EvidenceExplanationBuilder
             "Yeni açılmış siteler tek başına zararlı değildir; ancak banka/kurum görünümlüyse dikkatli olun."),
         new(
             FindingCodes.ReputationBlocklisted,
-            "Adres Resmi Zararlı Bağlantı Listesinde",
+            "Adres Zararlı Bağlantı Listesinde",
             "Bu alan adı zararlı bağlantı listesinde yer alıyor: {observed}.",
-            "Ulusal Siber Olaylara Müdahale Merkezi (USOM) tarafından zararlı olarak bildirilen adreslere kesinlikle girmeyin."),
+            "Zararlı bağlantı listelerinde yer alan adreslere kesinlikle girmeyin."),
+        new(
+            FindingCodes.ReputationIntermediaryListed,
+            "Aradaki Yönlendirme Servisi Riskli Listede",
+            "Kodun geçtiği ortak yönlendirme servisi zararlı bağlantı listesinde: {observed}. Son durak ayrıca kontrol edildi ve sorun görülmedi.",
+            "Kodun sahibi hedefi sonradan değiştirebilir; açmadan önce son durağa bakın ve kodu her seferinde yeniden kontrol edin."),
 
         // Unverified / Security
         new(
