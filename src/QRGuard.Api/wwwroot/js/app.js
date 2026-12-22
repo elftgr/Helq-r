@@ -1,7 +1,8 @@
-import { analyzePayload, fetchHealth, logExperimentDecision } from "./api-client.js?v=20261222b";
-import { knownDestinationsFor, rememberDestinations } from "./destination-memory.js?v=20261222b";
-import { QrMatrix } from "./qr-matrix.js?v=20261222b";
-import { CameraQrScanner, decodeImageFiles } from "./qr-scanner.js?v=20261222b";
+import { analyzePayload, fetchHealth, logExperimentDecision } from "./api-client.js?v=20261222c";
+import { knownDestinationsFor, rememberDestinations } from "./destination-memory.js?v=20261222c";
+import { QrMatrix } from "./qr-matrix.js?v=20261222c";
+import { EXTRA_CODES, SCENES, sceneCards } from "./scenes.js?v=20261222c";
+import { CameraQrScanner, decodeImageFiles } from "./qr-scanner.js?v=20261222c";
 import {
     applyModeVisibility,
     renderCitizenReport,
@@ -12,7 +13,7 @@ import {
     renderRedirectTrace,
     renderScannedCodes,
     renderSettings
-} from "./renderers.js?v=20261222b";
+} from "./renderers.js?v=20261222c";
 
 const state = {
     mode: "Compare",
@@ -288,7 +289,7 @@ document.querySelectorAll(".sample-chip").forEach((chip) => {
 
 document.querySelectorAll(".nav-link").forEach((link) => {
     link.addEventListener("click", () => {
-        markNav(link.getAttribute("href"));
+        if (link.hash) markNav(link.hash);
     });
 });
 
@@ -379,8 +380,18 @@ manualInput.addEventListener("input", () => {
 
 window.addEventListener("pointermove", (e) => matrix.lookAt({ x: e.clientX, y: e.clientY }), { passive: true });
 
+$("places-row").innerHTML = sceneCards("zararli-qr-kodlar.html");
+
 drawInputAsQr();
 loadHealth();
+
+// "Zararlı QR kodlar" sayfasından gelen örnek (?ornek=kafe) doğrudan analiz edilir.
+const example = [...SCENES, ...EXTRA_CODES].find((s) => s.id === new URLSearchParams(location.search).get("ornek"));
+if (example) {
+    history.replaceState(null, "", location.pathname);
+    manualInput.value = example.payload;
+    runAnalysis(example.scan || null);
+}
 // Kara listeler arka planda yüklenirken sağlık durumu birkaç kez tazelenir.
 setTimeout(loadHealth, 15000);
 setTimeout(loadHealth, 60000);
@@ -397,7 +408,7 @@ function openCameraAndScan() {
 
 if (isPhone) {
     // Telefonda en sık kullanım kamera ile okutmak: kamera sekmesi açık başlar.
-    setActiveTab("camera");
+    if (!example) setActiveTab("camera");
 }
 
 if (scanFab) {

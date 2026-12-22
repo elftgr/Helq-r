@@ -15,10 +15,11 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <title>HELQ-R — Zero-Click QR Güvenlik ve Kanıt Temelli Analiz</title>
   <link rel="preload" href="fonts/rubik-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="css/styles.css?v=20261222b" />
+  <link rel="stylesheet" href="css/styles.css?v=20261222c" />
+  <link rel="stylesheet" href="css/scenes.css?v=20261222c" />
   <script defer src="vendor/jsQR.js"></script>
   <script defer src="vendor/qrcode.js"></script>
-  <script type="module" src="js/app.js?v=20261222b"></script>
+  <script type="module" src="js/app.js?v=20261222c"></script>
 </head>
 
 <body>
@@ -39,6 +40,7 @@
         <a href="#karsilastirma" class="nav-link needs-result">Yöntem karşılaştırma</a>
         <a href="#on-ziyaret" class="nav-link needs-result">Güvenli ön ziyaret</a>
         <a href="#kanit" class="nav-link needs-result">Kanıtlar</a>
+        <a href="zararli-qr-kodlar.html" class="nav-link">Zararlı QR kodlar</a>
         <a href="#ayarlar" class="nav-link" id="settings-link">Ayarlar</a>
       </nav>
       <div id="health-status" class="health-pill health-loading"><span class="dot"></span><span class="txt">API durumu kontrol ediliyor…</span></div>
@@ -165,9 +167,20 @@
         </div>
       </div>
     </section>
+
+    <section id="yerler" aria-labelledby="places-heading">
+      <div class="places-head">
+        <div>
+          <h2 id="places-heading" class="section-title">Zararlı QR kodlar ve karşılaşabileceğiniz yerler</h2>
+          <p>Gerçek olaylardan yola çıkan örneklerle QR saldırıları.</p>
+        </div>
+        <a class="secondary-btn" href="zararli-qr-kodlar.html">Tüm örnekleri aç</a>
+      </div>
+      <div class="places-row" id="places-row"></div>
+    </section>
   </main>
 
-  <footer class="container footer muted">HELQ-R · Bağlantılar hiçbir zaman otomatik açılmaz · Her gerekçe doğrulanmış bir kanıta dayanır<br /><a href="test-kodlari.html" target="_blank">Tahta için test QR kodları</a> · <a href="baglan.html" target="_blank">Telefonda aç (QR)</a></footer>
+  <footer class="container footer muted">HELQ-R · Bağlantılar hiçbir zaman otomatik açılmaz · Her gerekçe doğrulanmış bir kanıta dayanır<br /><a href="zararli-qr-kodlar.html">Zararlı QR kodlar</a> · <a href="baglan.html" target="_blank">Telefonda aç (QR)</a></footer>
   <button type="button" id="scan-fab" class="scan-fab away" aria-label="Yeni QR okut">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3" /><path d="M7 12h10" /></svg>
     <span>QR okut</span>

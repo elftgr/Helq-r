@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="tr">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#c6bcff" />
+  <meta name="description" content="QR saldırılarının görüldüğü yerler: resimli örnekler, korunma yolları ve gerçek olaylar." />
+  <link rel="icon" type="image/png" href="icons/favicon.png" />
+  <title>HELQ-R — Zararlı QR Kodlar ve Karşılaşabileceğiniz Yerler</title>
+  <link rel="stylesheet" href="css/styles.css?v=20261222c" />
+  <link rel="stylesheet" href="css/scenes.css?v=20261222c" />
+  <script defer src="vendor/qrcode.js"></script>
+  <script type="module" src="js/scenes-page.js?v=20261222c"></script>
+</head>
+
+<body>
+  <div class="sky" aria-hidden="true"><i></i><i></i><i></i></div>
+
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="index.html" aria-label="HELQ-R ana sayfa">
+        <svg class="brand-logo" viewBox="0 0 48 48" aria-hidden="true">
+          <rect x="4" y="4" width="40" height="40" rx="13" fill="none" stroke="currentColor" stroke-width="7" />
+          <rect class="brand-pupil" x="17" y="17" width="14" height="14" rx="4.5" fill="currentColor" />
+        </svg>
+        <span class="brand-name">HELQ-R</span>
+      </a>
+      <a class="nav-link active" href="index.html">QR analiz et</a>
+    </div>
+  </header>
+
+  <main class="container main-stack">
+    <div class="page-head">
+      <h1>Zararlı QR kodlar ve karşılaşabileceğiniz yerler</h1>
+      <p>Bir yer seçin: tuzağın nasıl kurulduğunu ve nasıl anlaşılacağını görün. Buradaki tuzak kodları zararsızdır; açmaya çalıştıkları sahte siteler gerçekte yoktur.</p>
+    </div>
+    <div class="scene-grid" id="scene-grid"></div>
+    <section aria-labelledby="extra-heading">
+      <h2 class="section-title" id="extra-heading">Karşılaştırmak için diğer kodlar</h2>
+      <div class="extra-codes" id="extra-codes"></div>
+    </section>
+  </main>
+
+  <dialog class="viewer" id="viewer" aria-label="Örnek QR saldırısı">
+    <div class="viewer-bar">
+      <span class="count" id="viewer-count"></span>
+      <span class="viewer-hint">← → ile geçin, B ile sonucu gösterin</span>
+      <button type="button" class="round-btn" id="prev" aria-label="Önceki örnek"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg></button>
+      <button type="button" class="round-btn" id="next" aria-label="Sonraki örnek"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></button>
+      <button type="button" class="round-btn light" id="close" aria-label="Kapat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+    </div>
+    <div class="viewer-body" tabindex="-1" autofocus>
+      <div class="viewer-code" id="viewer-code"></div>
+      <div class="viewer-info" id="viewer-info" aria-live="polite"></div>
+    </div>
+  </dialog>
+</body>
+
+</html>

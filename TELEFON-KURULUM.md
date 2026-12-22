@@ -62,18 +62,22 @@ Bilgisayarda `https://<adresiniz>.onrender.com/baglan.html` sayfasını açın, 
 
 ## Derste gösterim
 
-1. Bilgisayarda/projeksiyonda `https://<adresiniz>/test-kodlari.html` açın. Her sayfada büyük bir test QR'ı vardır.
-   **← →** ile geçiş yapılır, **B** tuşu beklenen sonucu gösterir (hoca okuttuktan sonra açın).
-2. Telefonda HELQ-R'ı açın: telefonda **Kamera Tara** sekmesi hazır gelir. **Kamerayı Başlat** → QR'a tutun.
-3. QR okunur okunmaz analiz başlar, bağlantı **açılmaz**. Yeni QR için alttaki **QR Okut** düğmesi.
+1. Bilgisayarda/projeksiyonda `https://<adresiniz>/zararli-qr-kodlar.html` açın ve bir sahne seçin; büyük QR ekrana gelir.
+   **← →** ile geçiş yapılır, **B** tuşu HELQ-R'ın sonucunu gösterir (hoca okuttuktan sonra açın).
+2. Telefonda HELQ-R'ı açın: telefonda **Kamera** sekmesi hazır gelir. **Kamerayı Başlat** → QR'a tutun.
+3. QR okunur okunmaz analiz başlar, bağlantı **açılmaz**. Yeni QR için alttaki **QR okut** düğmesi.
 
-| # | Test | Beklenen |
-|---|------|----------|
-| 1 | bleakmidnight.com | Yüksek risk: zararlı yazılım listesinde |
-| 2 | miscoroft.com | Yüksek risk: harf hatalı marka taklidi |
-| 3 | paypa1-secure-check-now.xyz | Yüksek risk: marka taklidi |
-| 4 | paypal-giris.appspot.com | Yüksek risk: ücretsiz barındırmada marka |
-| 5 | isbank.com.tr + `<script>` | Yüksek risk: XSS denemesi |
-| 6 | http://neverssl.com | Dikkat: şifresiz bağlantı |
-| 7 | Wi-Fi QR | Dikkat: bağlantı değil, Wi-Fi bilgisi |
-| 8 | google.com araması | Düşük risk |
+| # | Sahne | Beklenen |
+|---|-------|----------|
+| 1 | Sahte park borcu etiketi | Dikkat: hassas kelime, siteye ulaşılamıyor |
+| 2 | Şarj istasyonunda çıkartma | Yüksek risk: IP adresi, şifresiz bağlantı |
+| 3 | Kafede menü yerine giriş ekranı | Yüksek risk: Instagram taklidi |
+| 4 | Sipariş etmediğiniz kargo | Yüksek risk: PTT taklidi |
+| 5 | Sahte trafik cezası | Yüksek risk: e-Devlet taklidi |
+| 6 | "Gruba katıl" afişi | Yüksek risk: hesabı başka cihaza bağlar |
+| 7 | İç içe iki kod | Yüksek risk: iki farklı hedef |
+| 8 | İkiye bölünmüş kod | Yüksek risk (önce "Parçaları birleştir" düğmesine basın) |
+| 9 | Harf hatalı Microsoft | Yüksek risk: marka taklidi |
+| 10 | http://neverssl.com | Dikkat: şifresiz bağlantı |
+| 11 | Misafir Wi-Fi | Dikkat: bağlantı değil, Wi-Fi bilgisi |
+| 12 | Google araması | Düşük risk |
