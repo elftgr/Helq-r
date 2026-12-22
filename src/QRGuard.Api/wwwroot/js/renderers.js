@@ -1,3 +1,5 @@
+import { QrMatrix } from "./qr-matrix.js?v=20261222b";
+
 export function escapeHtml(value) {
     return String(value ?? "")
         .replaceAll("&", "&amp;")
@@ -15,7 +17,11 @@ const ICONS = {
     lock: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>`,
     check: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l4 4 10-10"/></svg>`,
     question: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9a3 3 0 1 1 4 2.8c-.7.3-1 .9-1 1.6V14M12 17.5v.5"/></svg>`,
-    box: "📦", link: "🔗", globe: "🌐", search: "🔍"
+    box: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><path d="M14 14h3v3M21 14v7h-7"/></svg>`,
+    link: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 15l6-6M11 6l1-1a5 5 0 0 1 7 7l-1 1M13 18l-1 1a5 5 0 0 1-7-7l1-1"/></svg>`,
+    globe: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>`,
+    search: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/></svg>`,
+    arrow: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`
 };
 
 const RISK_META = {
@@ -35,18 +41,20 @@ function formatScore(score) {
     return Number.isInteger(score) ? `${score}` : score.toFixed(1);
 }
 
-function gauge(score, level) {
+// Puan 10×10'luk bir modül ızgarasıdır: 100 üzerinden kaç puansa o kadar modül dolar.
+function scoreMatrix(score, level) {
     const value = typeof score === "number" ? Math.max(0, Math.min(100, score)) : 0;
-    const r = 30;
-    const c = 2 * Math.PI * r;
+    const filled = Math.round(value);
     const cls = (RISK_META[level] || RISK_META.Low).cls;
+    const cells = Array.from({ length: 100 }, (_, i) => {
+        const x = (i % 10) * 10 + 0.8;
+        const y = 90 - Math.floor(i / 10) * 10 + 0.8;
+        return `<rect x="${x}" y="${y}" width="8.4" height="8.4" rx="2.4"${i < filled ? ` class="on" style="animation-delay:${i * 7}ms"` : ""}/>`;
+    }).join("");
     return `
-      <div class="gauge ${cls}">
-        <svg viewBox="0 0 72 72" aria-hidden="true">
-          <circle class="track" cx="36" cy="36" r="${r}" />
-          <circle class="bar" cx="36" cy="36" r="${r}" stroke-dasharray="${(value / 100) * c} ${c}" transform="rotate(-90 36 36)" />
-        </svg>
-        <div class="gauge-text"><strong>${escapeHtml(formatScore(score))}</strong><small>/ 100</small></div>
+      <div class="score ${cls}">
+        <svg class="score-grid" viewBox="0 0 100 100" aria-hidden="true">${cells}</svg>
+        <div class="score-num"><strong>${escapeHtml(formatScore(score))}</strong><small>/ 100 risk</small></div>
       </div>`;
 }
 
@@ -61,17 +69,99 @@ function targetUrlOf(response) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Sade dil kartı + Güvenli Çıkış Kapısı                               */
+/* Sade dil kartı + Güvenli çıkış kapısı                               */
 /* ------------------------------------------------------------------ */
 
 const VERDICT = {
-    danger: { cls: "v-danger", icon: ICONS.stop },
-    caution: { cls: "v-caution", icon: ICONS.warn },
-    safe: { cls: "v-safe", icon: ICONS.ok },
-    info: { cls: "v-info", icon: ICONS.info }
+    danger: { cls: "v-danger" },
+    caution: { cls: "v-caution" },
+    safe: { cls: "v-safe" },
+    info: { cls: "v-info" }
 };
 
+// Ülke uzantılarının altındaki genel ikinci düzeyler (isbank.com.tr -> alan adı "isbank.com.tr").
+const SECOND_LEVELS = new Set(["com", "org", "net", "gov", "edu", "bel", "pol", "mil", "k12", "av", "dr", "gen", "web", "biz", "info", "name", "tel", "co", "ac", "or", "ne", "go"]);
+
+// Adresin sahibini belirleyen son parçayı ayırır; öne yazılan alt alan adları kullanıcıyı yanıltabilir.
+function splitHost(host) {
+    if (/^[\d.]+(:\d+)?$/.test(host) || host.startsWith("[")) return ["", host];
+    const parts = host.split(".");
+    const country = parts.at(-1).replace(/:\d+$/, "").length === 2;
+    const keep = parts.length > 2 && country && SECOND_LEVELS.has(parts.at(-2)) ? 3 : 2;
+    const sub = parts.slice(0, -keep).join(".");
+    return [sub ? `${sub}.` : "", parts.slice(-keep).join(".")];
+}
+
+function hostOf(url) {
+    try { return new URL(url).host; } catch { return ""; }
+}
+
+// Ön ziyaret içerik yerine yönlendirme aldıysa görünen adres son durak sayılmaz.
+function redirectsAway(inspection) {
+    return Boolean(inspection?.completed && inspection.statusCode >= 300 && inspection.statusCode < 400);
+}
+
+function pageTitleHtml(inspection) {
+    if (inspection?.completed && inspection.pageTitle && !redirectsAway(inspection)) {
+        return `<div class="dest-title"><span>Sayfanın başlığı</span><strong>${escapeHtml(inspection.pageTitle)}</strong></div>`;
+    }
+    let why = "Sayfa kendine bir başlık yazmamış.";
+    if (!inspection) {
+        why = "Sayfaya ön ziyaret yapılmadığı için başlığı bilinmiyor.";
+    } else if (!inspection.completed) {
+        why = `Sayfanın başlığı okunamadı: ${inspection.failureReason || "bilinmeyen neden"}`;
+    } else if (redirectsAway(inspection)) {
+        why = "Bu sayfa içerik göstermeden sizi başka bir adrese yönlendiriyor; oranın başlığı okunmadı.";
+    }
+    return `<p class="dest-none">${escapeHtml(why)}</p>`;
+}
+
+function webDestination(response, target) {
+    const trace = response.redirectTrace;
+    const host = hostOf(target);
+    const [sub, main] = splitHost(host);
+    const firstHost = hostOf(response.payload.normalizedUrl);
+    const hops = trace?.finalUrl && firstHost && firstHost !== host
+        ? `<div class="dest-path"><span class="mono">${escapeHtml(firstHost)}</span><i class="path-line" aria-hidden="true"></i><span class="mono">${escapeHtml(host)}</span></div>`
+        : "";
+    return {
+        label: trace?.finalUrl && !redirectsAway(response.pageInspection) ? "Bu kod sizi buraya götürüyor" : "Kodda yazan adres (son durak doğrulanmadı)",
+        name: `${sub ? `<span class="sub">${escapeHtml(sub)}</span>` : ""}<span class="main">${escapeHtml(main)}</span>`,
+        length: host.length,
+        extra: hops + pageTitleHtml(response.pageInspection)
+    };
+}
+
+const APP_NAMES = { sgnl: "Signal", tg: "Telegram", whatsapp: "WhatsApp", viber: "Viber", line: "LINE", fb: "Facebook", instagram: "Instagram" };
+
+function appNameOf(payload) {
+    const scheme = payload.scheme || payload.rawText.split(":")[0].toLowerCase();
+    return APP_NAMES[scheme] || `${scheme}:`;
+}
+
+// Web bağlantısı olmayan kodlarda "gidilecek yer" ağ, numara, kişi veya uygulamadır.
+function otherDestination(payload) {
+    const m = payload.metadata || {};
+    const note = (text) => (text ? `<p class="dest-none">${escapeHtml(text)}</p>` : "");
+    const kinds = {
+        Wifi: ["Bu kod sizi bir Wi-Fi ağına bağlar", m.ssid, m.security ? `Şifreleme: ${m.security}` : ""],
+        Sms: ["Bu kod bu numaraya mesaj hazırlar", m.recipient, m.body ? `Mesaj: ${m.body}` : ""],
+        Tel: ["Bu kod bu numarayı arar", m.phoneNumber, ""],
+        Mailto: ["Bu kod bu adrese e-posta hazırlar", m.recipient, m.subject ? `Konu: ${m.subject}` : ""],
+        VCard: ["Bu kod rehberinize bir kişi ekler", m.fullName, m.organization],
+        AppLink: ["Bu kod telefonunuzdaki bir uygulamayı açar", appNameOf(payload), "Bir web sitesi açılmaz."]
+    };
+    const [label, name, extra] = kinds[payload.payloadType] || ["Kodun içinde yazan", "", ""];
+    const text = name || payload.rawText;
+    const short = text.length > 90 ? `${text.slice(0, 90)}…` : text;
+    return { label, name: `<span class="main">${escapeHtml(short)}</span>`, length: short.length, extra: note(extra) };
+}
+
+let verdictMatrix = null;
+
 export function renderCitizenReport(container, response, onAction) {
+    verdictMatrix?.destroy();
+    verdictMatrix = null;
     const r = response.citizenReport;
     if (!r) {
         container.innerHTML = "";
@@ -80,38 +170,45 @@ export function renderCitizenReport(container, response, onAction) {
 
     const v = VERDICT[r.verdict] || VERDICT.info;
     const title = String(r.verdictTitle || "").replace(/^[^\p{L}]+/u, "");
-    const target = targetUrlOf(response);
-    let hostText = "";
-    try { hostText = target ? new URL(target).host : ""; } catch { hostText = ""; }
+    const target = response.payload.payloadType === "Url" ? targetUrlOf(response) : null;
+    const dest = target ? webDestination(response, target) : otherDestination(response.payload);
+    const size = dest.length > 34 ? "long" : dest.length > 20 ? "mid" : "";
 
     const reasonsHtml = r.reasons.length > 0
         ? `<div class="cz-block"><h4>Neden?</h4>${r.reasons.map((x) => `
             <div class="cz-reason ${x.severity === "critical" ? "critical" : ""}">
               <div class="cz-reason-text">${x.severity === "critical" ? ICONS.stop : ICONS.warn}<span>${escapeHtml(x.text)}</span></div>
-              ${x.consequence ? `<div class="cz-consequence"><strong>Size Ne Olabilir?</strong><span>${escapeHtml(x.consequence)}</span></div>` : ""}
+              ${x.consequence ? `<div class="cz-consequence"><strong>Size ne olabilir?</strong><span>${escapeHtml(x.consequence)}</span></div>` : ""}
             </div>`).join("")}</div>`
         : "";
 
     const adviceHtml = r.advice.length > 0
-        ? `<div class="cz-block"><h4>Ne Yapmalısınız?</h4><ul class="cz-list">${r.advice.map((a) => `<li>${escapeHtml(a)}</li>`).join("")}</ul></div>`
+        ? `<div class="cz-block"><h4>Ne yapmalısınız?</h4><ul class="cz-list">${r.advice.map((a) => `<li>${escapeHtml(a)}</li>`).join("")}</ul></div>`
         : "";
 
     const passedHtml = r.passedChecks.length > 0
-        ? `<div class="cz-block"><h4>Kontrol Ettiklerimiz</h4><ul class="cz-list icon-list ok">${r.passedChecks.map((p) => `<li>${ICONS.check}<span>${escapeHtml(p)}</span></li>`).join("")}</ul></div>`
+        ? `<div class="cz-block"><h4>Kontrol ettiklerimiz</h4><ul class="cz-list icon-list ok">${r.passedChecks.map((p) => `<li>${ICONS.check}<span>${escapeHtml(p)}</span></li>`).join("")}</ul></div>`
         : "";
 
     const notCheckedHtml = r.notChecked.length > 0
-        ? `<div class="cz-block"><h4>Kontrol Edemediklerimiz</h4><ul class="cz-list icon-list q">${r.notChecked.map((n) => `<li>${ICONS.question}<span>${escapeHtml(n)}</span></li>`).join("")}</ul></div>`
+        ? `<div class="cz-block"><h4>Kontrol edemediklerimiz</h4><ul class="cz-list icon-list q">${r.notChecked.map((n) => `<li>${ICONS.question}<span>${escapeHtml(n)}</span></li>`).join("")}</ul></div>`
         : "";
 
     container.innerHTML = `
       <section class="card citizen-card ${v.cls} fade-in">
-        <div class="cz-head">
-          <div>
-            <h3 class="cz-title">${v.icon}<span>${escapeHtml(title)}</span></h3>
-            <p class="cz-sub">${escapeHtml(r.verdictSubtitle)}</p>
+        <div class="cz-hero">
+          <div class="dest">
+            <p class="dest-label">${escapeHtml(dest.label)}</p>
+            <h2 class="dest-name ${size}">${dest.name}</h2>
+            ${dest.extra}
           </div>
-          ${hostText ? `<span class="cz-host">Gideceği site: <strong>${escapeHtml(hostText)}</strong></span>` : ""}
+          <div class="verdict">
+            <canvas class="verdict-glyph" aria-hidden="true"></canvas>
+            <div>
+              <h3 class="cz-title">${escapeHtml(title)}</h3>
+              <p class="cz-sub">${escapeHtml(r.verdictSubtitle)}</p>
+            </div>
+          </div>
         </div>
         <div class="cz-grid">
           <div>${reasonsHtml}${adviceHtml}</div>
@@ -122,6 +219,9 @@ export function renderCitizenReport(container, response, onAction) {
       </section>
     `;
 
+    verdictMatrix = new QrMatrix(container.querySelector(".verdict-glyph"));
+    verdictMatrix.showText(response.payload.rawText);
+    verdictMatrix.showVerdict(r.verdict);
     renderSafeActionGate(container.querySelector("#safe-action-gate"), response, onAction);
 }
 
@@ -136,8 +236,8 @@ export function renderSafeActionGate(container, response, onAction) {
     const report = response.citizenReport;
     if (report?.openBlocked) {
         container.innerHTML = `
-          <div class="gate-line blocked">${ICONS.lock}<strong>Güvenli Çıkış Kapısı</strong>
-            <span>— ${escapeHtml(report.blockReason || "Bu QR kodun açılması engellendi.")}</span>
+          <div class="gate-line blocked">${ICONS.lock}<strong>Güvenli çıkış kapısı</strong>
+            <span>${escapeHtml(report.blockReason || "Bu QR kodun açılması engellendi.")}</span>
             ${riskPill("High")}
             <span class="gate-actions"><button type="button" class="ghost-btn" data-act="cancel">Temizle</button></span>
           </div>`;
@@ -147,8 +247,8 @@ export function renderSafeActionGate(container, response, onAction) {
 
     if (payload.payloadType !== "Url" || !payload.normalizedUrl) {
         container.innerHTML = `
-          <div class="gate-line">${ICONS.lock}<strong>Güvenli Çıkış Kapısı</strong>
-            <span class="muted">— Bu QR kod bir web bağlantısı değil (${escapeHtml(payload.payloadType)}); otomatik işlem başlatılmadı.</span>
+          <div class="gate-line">${ICONS.lock}<strong>Güvenli çıkış kapısı</strong>
+            <span class="muted">Bu QR kod bir web bağlantısı değil (${escapeHtml(payload.payloadType)}); otomatik işlem başlatılmadı.</span>
             <span class="gate-actions"><button type="button" class="ghost-btn" data-act="cancel">Temizle</button></span>
           </div>`;
         container.querySelector('[data-act="cancel"]').addEventListener("click", () => onAction("cancelled", null));
@@ -158,8 +258,8 @@ export function renderSafeActionGate(container, response, onAction) {
     const target = targetUrlOf(response);
     if (!target) {
         container.innerHTML = `
-          <div class="gate-line blocked">${ICONS.lock}<strong>Güvenli Çıkış Kapısı</strong>
-            <span>— Güvensiz şema veya geçersiz adres nedeniyle açma engellendi.</span>
+          <div class="gate-line blocked">${ICONS.lock}<strong>Güvenli çıkış kapısı</strong>
+            <span>Güvensiz şema veya geçersiz adres nedeniyle açma engellendi.</span>
             ${riskPill("High")}
             <span class="gate-actions"><button type="button" class="ghost-btn" data-act="cancel">Temizle</button></span>
           </div>`;
@@ -169,8 +269,8 @@ export function renderSafeActionGate(container, response, onAction) {
 
     container.innerHTML = `
       <div class="gate-line">
-        ${ICONS.lock}<strong>Güvenli Çıkış Kapısı</strong>
-        <span class="muted">— Hedef Adres: <span class="mono">${escapeHtml(target)}</span></span>
+        ${ICONS.lock}<strong>Güvenli çıkış kapısı</strong>
+        <span class="muted">Hedef Adres: <span class="mono">${escapeHtml(target)}</span></span>
         ${riskPill(effectiveRisk)}
         <span class="gate-actions">
           <button type="button" class="ghost-btn" data-act="cancel">Vazgeç</button>
@@ -242,8 +342,8 @@ function methodACard(a) {
     return `
       <article class="card method-card" data-method="MethodA">
         <h3 class="method-title">Yöntem A — Kural Tabanlı</h3>
-        <div class="method-score">${gauge(a.score, a.riskLevel)}<div>${riskPill(a.riskLevel)}<div class="muted small">${escapeHtml(a.elapsedMs)} ms</div></div></div>
-        <h4 class="mini-head">Tetiklenen Kural Ağırlıkları</h4>
+        <div class="method-score">${scoreMatrix(a.score, a.riskLevel)}<div>${riskPill(a.riskLevel)}<div class="muted small">${escapeHtml(a.elapsedMs)} ms</div></div></div>
+        <h4 class="mini-head">Tetiklenen kurallar</h4>
         ${rules}
       </article>`;
 }
@@ -274,14 +374,10 @@ function methodBCard(b) {
     const summary = b.xaiExplanations && b.xaiExplanations.length > 1 ? b.xaiExplanations[1] : "";
     return `
       <article class="card method-card featured" data-method="MethodB">
-        <svg class="radar" viewBox="0 0 120 120" aria-hidden="true">
-          <circle cx="60" cy="60" r="56"/><circle cx="60" cy="60" r="40"/><circle cx="60" cy="60" r="24"/><circle cx="60" cy="60" r="8"/>
-          <path class="sweep" d="M60 60 L104 26 A56 56 0 0 1 116 56 Z"/><path class="needle" d="M60 60 L104 26"/>
-        </svg>
         <h3 class="method-title">Yöntem B — ML.NET Olasılık</h3>
-        <div class="method-score">${gauge(b.score, b.riskLevel)}<div>${riskPill(b.riskLevel)}<div class="muted small">Olasılık: ${escapeHtml(prob)} · ${escapeHtml(b.elapsedMs)} ms</div></div></div>
+        <div class="method-score">${scoreMatrix(b.score, b.riskLevel)}<div>${riskPill(b.riskLevel)}<div class="muted small">Olasılık: ${escapeHtml(prob)} · ${escapeHtml(b.elapsedMs)} ms</div></div></div>
         <div class="shap-box">
-          <h4 class="mini-head">✨ Yapay Zekâ Karar Gerekçesi (SHAP)</h4>
+          <h4 class="mini-head">Yapay zekâ neye baktı? (SHAP)</h4>
           ${summary ? `<p class="small muted">${escapeHtml(summary)}</p>` : ""}
           ${bars}
         </div>
@@ -296,13 +392,13 @@ function methodCCard(c) {
     return `
       <article class="card method-card" data-method="MethodC">
         <h3 class="method-title">Yöntem C — Hibrit + Kanıt</h3>
-        <div class="method-score">${gauge(c.score, c.riskLevel)}<div>${riskPill(c.riskLevel)}<div class="muted small">${escapeHtml(c.elapsedMs)} ms</div></div></div>
+        <div class="method-score">${scoreMatrix(c.score, c.riskLevel)}<div>${riskPill(c.riskLevel)}<div class="muted small">${escapeHtml(c.elapsedMs)} ms</div></div></div>
         <dl class="kv">
           <div><dt>Hibrit Ağırlık:</dt><dd>${escapeHtml(weights)}</dd></div>
           <div><dt>Doğrulanmış Kanıt:</dt><dd>${escapeHtml(c.verifiedExplanations.length)}</dd>
                <dt class="sep">Doğrulanamayan Kontrol:</dt><dd>${escapeHtml(c.unverifiedChecks.length)}</dd></div>
           <div><dt>Açık Onay Kapısı:</dt><dd>${c.requiresExplicitConfirmation ? "Zorunlu" : "Opsiyonel"}</dd></div>
-          ${c.scoreFloorReason ? `<div class="floor"><dd>🔒 ${escapeHtml(c.scoreFloorReason)}</dd></div>` : ""}
+          ${c.scoreFloorReason ? `<div class="floor"><dd>${ICONS.lock} ${escapeHtml(c.scoreFloorReason)}</dd></div>` : ""}
         </dl>
       </article>`;
 }
@@ -370,22 +466,8 @@ export function renderRedirectTrace(container, trace) {
         container.innerHTML = detailCard(ICONS.link, "Yönlendirme Zinciri", `<p class="muted">Yönlendirme izlenmedi.</p>`);
         return;
     }
-    const n = trace.hops.length;
-    const points = trace.hops.map((_, i) => {
-        const x = n === 1 ? 150 : 12 + (i * 276) / (n - 1);
-        const y = i % 2 === 0 ? 14 : 30;
-        return [x, y];
-    });
-    const path = points.length > 1
-        ? "M" + points.map(([x, y]) => `${x} ${y}`).join(" L")
-        : "";
-    const svg = `
-      <svg class="hop-line" viewBox="0 0 300 44" preserveAspectRatio="none" aria-hidden="true">
-        ${path ? `<path d="${path}" />` : `<path d="M12 22 L288 22" />`}
-        ${points.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="5" class="${trace.hops[i].status === "Unverified" ? "bad" : ""}"/>`).join("")}
-      </svg>`;
     const list = trace.hops.map((h) => `
-        <div class="hop">
+        <div class="hop ${h.status === "Unverified" ? "bad" : ""}">
           <span class="muted">Adım ${escapeHtml(h.stepIndex)}:</span>
           <span class="mono">${escapeHtml(h.url)}</span>
           → <strong>${h.statusCode ? `HTTP ${escapeHtml(h.statusCode)}` : escapeHtml(h.status)}</strong>
@@ -393,8 +475,7 @@ export function renderRedirectTrace(container, trace) {
           ${h.note ? `<div class="muted small">${escapeHtml(h.note)}</div>` : ""}
         </div>`).join("");
     container.innerHTML = detailCard(ICONS.link, "Yönlendirme Zinciri", `
-        ${list}
-        ${svg}
+        <div class="hops">${list}</div>
         ${trace.terminationReason ? `<div class="muted small">Sonlanma: ${escapeHtml(trace.terminationReason)}</div>` : ""}
     `);
 }

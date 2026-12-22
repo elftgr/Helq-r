@@ -50,6 +50,57 @@ public class PageInspectionAndReportTests
         Assert.Equal(RiskLevel.High, a.RiskLevel);
     }
 
+    private static HttpResponseMessage RedirectTo(string location) =>
+        new(HttpStatusCode.Found) { Headers = { Location = new Uri(location, UriKind.RelativeOrAbsolute) } };
+
+    [Fact]
+    public async Task SameSiteRedirect_IsFollowed_SoDocumentTitleIsRead()
+    {
+        var inspector = new PageInspectionAnalyzer(PublicDnsGuard(), testHandler: new StubHandler(req =>
+            req.RequestUri!.AbsolutePath.EndsWith("/edit", StringComparison.Ordinal)
+                ? RedirectTo("/document/d/abc/mobilebasic")
+                : Html("<html><head><title>Ders Programı</title></head></html>")));
+
+        var result = await inspector.InspectAsync("https://docs.google.com/document/d/abc/edit");
+
+        Assert.Equal("Ders Programı", result.Summary.PageTitle);
+        Assert.Equal("https://docs.google.com/document/d/abc/mobilebasic", result.Summary.Url);
+    }
+
+    [Fact]
+    public async Task RedirectToMobileSubdomain_IsFollowed()
+    {
+        var inspector = new PageInspectionAnalyzer(PublicDnsGuard(), testHandler: new StubHandler(req =>
+            req.RequestUri!.Host == "www.youtube.com"
+                ? RedirectTo("https://m.youtube.com/watch")
+                : Html("<html><head><title>Video</title></head></html>")));
+
+        var result = await inspector.InspectAsync("https://www.youtube.com/watch");
+
+        Assert.Equal("Video", result.Summary.PageTitle);
+    }
+
+    [Theory]
+    [InlineData("https://baska-site.example/")]
+    [InlineData("http://docs.google.com/")]
+    [InlineData("/dongu")]
+    public async Task OtherSiteDowngradeOrLoopRedirect_StopsWithoutTitle(string location)
+    {
+        var requests = new List<string>();
+        var inspector = new PageInspectionAnalyzer(PublicDnsGuard(), testHandler: new StubHandler(req =>
+        {
+            requests.Add(req.RequestUri!.AbsoluteUri);
+            return RedirectTo(location);
+        }));
+
+        var result = await inspector.InspectAsync("https://docs.google.com/a");
+
+        Assert.Equal(302, result.Summary.StatusCode);
+        Assert.Null(result.Summary.PageTitle);
+        Assert.All(requests, url => Assert.StartsWith("https://docs.google.com/", url));
+        Assert.InRange(requests.Count, 1, 4);
+    }
+
     [Fact]
     public void OfficialBankDomain_WithLoginForm_OverHttps_IsNotFlagged()
     {

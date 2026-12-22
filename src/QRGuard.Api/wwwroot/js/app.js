@@ -1,6 +1,7 @@
-import { analyzePayload, fetchHealth, logExperimentDecision } from "./api-client.js?v=20261222a";
-import { knownDestinationsFor, rememberDestinations } from "./destination-memory.js?v=20261222a";
-import { CameraQrScanner, decodeImageFiles } from "./qr-scanner.js?v=20261222a";
+import { analyzePayload, fetchHealth, logExperimentDecision } from "./api-client.js?v=20261222b";
+import { knownDestinationsFor, rememberDestinations } from "./destination-memory.js?v=20261222b";
+import { QrMatrix } from "./qr-matrix.js?v=20261222b";
+import { CameraQrScanner, decodeImageFiles } from "./qr-scanner.js?v=20261222b";
 import {
     applyModeVisibility,
     renderCitizenReport,
@@ -11,7 +12,7 @@ import {
     renderRedirectTrace,
     renderScannedCodes,
     renderSettings
-} from "./renderers.js?v=20261222a";
+} from "./renderers.js?v=20261222b";
 
 const state = {
     mode: "Compare",
@@ -22,6 +23,8 @@ const state = {
 };
 
 const MODE_LABELS = { Compare: "Karşılaştırma", MethodA: "Kural", MethodB: "ML.NET", MethodC: "Hibrit" };
+
+const IDLE_TEXT = "Yazdığınız içerik burada QR olur";
 
 const cameraScanner = new CameraQrScanner();
 
@@ -51,9 +54,39 @@ const imageInput = $("qr-image-input");
 const imageStatus = $("image-decode-status");
 
 const cameraVideo = $("camera-video");
+const stage = $("stage");
+const matrix = new QrMatrix($("stage-canvas"));
 const cameraStartBtn = $("camera-start-btn");
 const cameraStopBtn = $("camera-stop-btn");
 const cameraStatus = $("camera-status");
+
+// Boş alanda sitenin kendi adresi kodlanır; böylece ekrandaki desen her zaman gerçek bir QR'dır.
+function drawInputAsQr() {
+    matrix.showText(manualInput.value.trim() || location.origin);
+}
+
+function markNav(target) {
+    document.querySelectorAll(".nav-link").forEach((l) => l.classList.toggle("active", l.getAttribute("href") === target));
+}
+
+function setVerdict(verdict) {
+    if (verdict) {
+        document.documentElement.dataset.verdict = verdict;
+    } else {
+        delete document.documentElement.dataset.verdict;
+    }
+    document.body.classList.toggle("has-result", Boolean(verdict));
+    markNav(verdict ? "#rapor" : "#canli");
+}
+
+function showCameraInStage(on) {
+    if (on === stage.classList.contains("live")) {
+        return;
+    }
+    cameraVideo.hidden = !on;
+    stage.classList.toggle("live", on);
+    runMeta.textContent = on ? "QR kodu çerçevenin içine getirin" : IDLE_TEXT;
+}
 
 function showError(message) {
     errorBanner.textContent = message;
@@ -68,7 +101,10 @@ function clearError() {
 function setBusy(busy) {
     analyzeBtn.disabled = busy;
     analyzeBtn.classList.toggle("busy", busy);
-    analyzeBtn.querySelector("span").textContent = busy ? "Analiz ediliyor…" : "ANALİZ ET (Bağlantıyı Açmadan)";
+    stage.classList.toggle("scanning", busy);
+    resultsSection.classList.toggle("stale", busy);
+    matrix.setScanning(busy);
+    analyzeBtn.querySelector("span").textContent = busy ? "Analiz ediliyor…" : "Açmadan analiz et";
 }
 
 function setActiveTab(tabName) {
@@ -91,7 +127,7 @@ function setActiveTab(tabName) {
 
 function metaText(response) {
     const live = [toggleRedirects.checked, toggleInspect.checked, toggleReputation.checked].some(Boolean);
-    return `Toplam Süre: ${response.totalElapsedMs} ms  •  Analiz Modu: ${MODE_LABELS[state.mode]}  •  Durum: ${live ? "Güvenli Tarama" : "Çevrimdışı Analiz"}`;
+    return `${(response.totalElapsedMs / 1000).toLocaleString("tr-TR", { maximumFractionDigits: 1 })} saniyede incelendi · ${MODE_LABELS[state.mode]} · ${live ? "güvenli tarama" : "çevrimdışı analiz"}`;
 }
 
 // scan: kamera/görselden gelen yerleşim bilgisi; elle girişte null.
@@ -104,7 +140,8 @@ async function runAnalysis(scan = null) {
     }
 
     setBusy(true);
-    runMeta.textContent = "Analiz ediliyor…";
+    drawInputAsQr();
+    runMeta.textContent = "Bağlantı açılmadan inceleniyor…";
 
     try {
         // Üç yöntem her zaman birlikte hesaplanır; görünüm modu yalnızca ekranda hangi kartın görüneceğini seçer.
@@ -145,9 +182,16 @@ async function runAnalysis(scan = null) {
             if (action === "cancelled") {
                 resultsSection.hidden = true;
                 manualInput.value = "";
-                runMeta.textContent = "Analiz için bir QR içeriği girin";
+                setVerdict(null);
+                drawInputAsQr();
+                runMeta.textContent = IDLE_TEXT;
+                stage.scrollIntoView({ behavior: "smooth", block: "center" });
             }
         };
+
+        const verdict = response.citizenReport?.verdict || "info";
+        setVerdict(verdict);
+        matrix.showVerdict(verdict);
 
         renderCitizenReport(citizenReportContainer, response, onAction);
         renderScannedCodes(scannedCodesContainer, response.scannedCodes);
@@ -161,6 +205,8 @@ async function runAnalysis(scan = null) {
         resultsSection.hidden = false;
         citizenReportContainer.scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (err) {
+        setVerdict(null);
+        resultsSection.hidden = true;
         runMeta.textContent = "Analiz tamamlanamadı";
         showError(err.message || "Analiz sırasında beklenmeyen bir hata oluştu.");
     } finally {
@@ -190,6 +236,7 @@ async function handleImageFiles(files) {
 
 function stopCamera() {
     cameraScanner.stop(cameraVideo);
+    showCameraInStage(false);
     cameraStartBtn.hidden = false;
     cameraStopBtn.hidden = true;
 }
@@ -241,7 +288,7 @@ document.querySelectorAll(".sample-chip").forEach((chip) => {
 
 document.querySelectorAll(".nav-link").forEach((link) => {
     link.addEventListener("click", () => {
-        document.querySelectorAll(".nav-link").forEach((l) => l.classList.toggle("active", l === link));
+        markNav(link.getAttribute("href"));
     });
 });
 
@@ -291,6 +338,7 @@ cameraStartBtn.addEventListener("click", async () => {
     cameraStatus.textContent = "Kamera başlatılıyor...";
     cameraStartBtn.hidden = true;
     cameraStopBtn.hidden = false;
+    showCameraInStage(true);
 
     try {
         await cameraScanner.start(
@@ -321,6 +369,17 @@ cameraStopBtn.addEventListener("click", () => {
     cameraStatus.textContent = "Kamera durduruldu.";
 });
 
+let drawTimer = 0;
+manualInput.addEventListener("input", () => {
+    clearTimeout(drawTimer);
+    drawTimer = setTimeout(drawInputAsQr, 90);
+    const box = manualInput.getBoundingClientRect();
+    matrix.lookAt({ x: box.left + Math.min(box.width, manualInput.value.length * 9), y: box.top + box.height / 2 });
+});
+
+window.addEventListener("pointermove", (e) => matrix.lookAt({ x: e.clientX, y: e.clientY }), { passive: true });
+
+drawInputAsQr();
 loadHealth();
 // Kara listeler arka planda yüklenirken sağlık durumu birkaç kez tazelenir.
 setTimeout(loadHealth, 15000);
@@ -332,7 +391,7 @@ const scanFab = $("scan-fab");
 
 function openCameraAndScan() {
     setActiveTab("camera");
-    document.getElementById("tab-camera").scrollIntoView({ behavior: "smooth", block: "center" });
+    stage.scrollIntoView({ behavior: "smooth", block: "center" });
     cameraStartBtn.click();
 }
 
@@ -343,6 +402,9 @@ if (isPhone) {
 
 if (scanFab) {
     scanFab.addEventListener("click", openCameraAndScan);
+    // Giriş kartı ekrandayken kamera düğmesi zaten görünür; yüzen düğme yalnızca aşağı inince çıkar.
+    new IntersectionObserver(([entry]) => scanFab.classList.toggle("away", entry.isIntersecting))
+        .observe(document.querySelector(".input-card"));
 }
 
 if ("serviceWorker" in navigator && window.isSecureContext) {

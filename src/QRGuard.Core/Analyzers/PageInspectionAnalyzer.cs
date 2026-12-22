@@ -49,6 +49,7 @@ public sealed partial class PageInspectionAnalyzer
 {
     public const int DefaultMaxBytes = 1024 * 1024;
     private const int NewCertificateDays = 14;
+    private const int MaxSameSiteRedirects = 3;
 
     private static readonly string[] DangerousDownloadExtensions =
         [".apk", ".exe", ".msi", ".bat", ".cmd", ".scr", ".js", ".vbs", ".jar", ".dmg", ".ps1", ".hta", ".lnk", ".iso", ".xapk"];
@@ -123,15 +124,24 @@ public sealed partial class PageInspectionAnalyzer
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(_ssrfGuard.Options.RequestTimeout);
 
-            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-            request.Headers.TryAddWithoutValidation("User-Agent",
-                "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36");
-            request.Headers.TryAddWithoutValidation("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5");
-            request.Headers.TryAddWithoutValidation("Accept-Language", "tr-TR,tr;q=0.9,en;q=0.6");
+            var response = await SendGetAsync(client, uri, timeout.Token).ConfigureAwait(false);
 
-            using var response = await client
-                .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token)
-                .ConfigureAwait(false);
+            // Bazı siteler (ör. Google Dokümanlar) telefon tarayıcısını aynı sitenin başka bir sayfasına yönlendirir.
+            // Yalnızca aynı alan adı içinde ve her adım SSRF denetiminden geçerek izlenir.
+            for (var i = 0; i < MaxSameSiteRedirects && SameSiteRedirectTarget(uri, response) is { } next; i++)
+            {
+                if (!AllowLoopbackForTests &&
+                    !(await _ssrfGuard.ValidateUriAsync(next, timeout.Token).ConfigureAwait(false)).IsAllowed)
+                {
+                    break;
+                }
+
+                response.Dispose();
+                uri = next;
+                response = await SendGetAsync(client, uri, timeout.Token).ConfigureAwait(false);
+            }
+
+            using var finalResponse = response;
 
             var findings = new List<TechnicalFinding>();
             AddTlsFindings(uri, tls, findings);
@@ -192,6 +202,32 @@ public sealed partial class PageInspectionAnalyzer
 
             return Failed(url, $"Sayfaya bağlanılamadı: {ex.Message}", started);
         }
+    }
+
+    private static async Task<HttpResponseMessage> SendGetAsync(HttpClient client, Uri uri, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+        request.Headers.TryAddWithoutValidation("User-Agent",
+            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36");
+        request.Headers.TryAddWithoutValidation("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5");
+        request.Headers.TryAddWithoutValidation("Accept-Language", "tr-TR,tr;q=0.9,en;q=0.6");
+        return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static Uri? SameSiteRedirectTarget(Uri current, HttpResponseMessage response)
+    {
+        if ((int)response.StatusCode is not (301 or 302 or 303 or 307 or 308) || response.Headers.Location is not { } location)
+        {
+            return null;
+        }
+
+        var target = new Uri(current, location);
+        var sameSite = target.Scheme == current.Scheme && target.Port == current.Port &&
+                       string.Equals(
+                           DomainAnalyzer.GetRegistrableDomain(target.DnsSafeHost),
+                           DomainAnalyzer.GetRegistrableDomain(current.DnsSafeHost),
+                           StringComparison.OrdinalIgnoreCase);
+        return sameSite && target != current ? target : null;
     }
 
     private HttpClient CreateClient(TlsCapture tls)
