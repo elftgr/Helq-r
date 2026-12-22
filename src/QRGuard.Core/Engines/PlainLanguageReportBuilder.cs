@@ -19,7 +19,9 @@ public sealed record CitizenReport(
     IReadOnlyList<PlainReason> Reasons,
     IReadOnlyList<string> Advice,
     IReadOnlyList<string> PassedChecks,
-    IReadOnlyList<string> NotChecked);
+    IReadOnlyList<string> NotChecked,
+    bool OpenBlocked = false,
+    string? BlockReason = null);
 
 /// <summary>
 /// Doğrulanmış bulguları sıradan bir vatandaşın anlayacağı cümlelere çevirir. Uydurma gerekçe üretmez:
@@ -34,12 +36,22 @@ public sealed class PlainLanguageReportBuilder
         FindingCodes.PageInsecureCredentialForm, FindingCodes.PageBrandContentMismatch, FindingCodes.TlsCertificateInvalid,
         FindingCodes.PageAutoDownload, FindingCodes.UrlHasAtSymbol, FindingCodes.RedirectDowngradeToHttp,
         FindingCodes.DomainBrandImpersonation, FindingCodes.UrlUsesIpHost, FindingCodes.DomainPunycodeIdn,
-        FindingCodes.PageFormCrossDomainSubmit, FindingCodes.PageSensitiveOverHttp
+        FindingCodes.PageFormCrossDomainSubmit, FindingCodes.PageSensitiveOverHttp,
+        FindingCodes.PayloadDeviceLink, FindingCodes.PageDeviceLink, FindingCodes.PayloadDeviceCodeLogin,
+        FindingCodes.QrNestedCodes, FindingCodes.QrSplitReassembled, FindingCodes.QrDestinationChanged
     };
+
+    /// <summary>Kullanıcı onaylasa bile bağlantının açılmasına izin verilmeyen bulgular.</summary>
+    private static readonly string[] OpenBlockingCodes =
+    [
+        FindingCodes.PayloadDeviceLink, FindingCodes.PageDeviceLink, FindingCodes.QrNestedCodes, FindingCodes.QrSplitReassembled
+    ];
 
     /// <summary>Gösterim önceliği: en tehlikeli ve en anlaşılır gerekçeler önce.</summary>
     private static readonly string[] Priority =
     [
+        FindingCodes.PayloadDeviceLink, FindingCodes.PageDeviceLink, FindingCodes.QrNestedCodes,
+        FindingCodes.QrSplitReassembled, FindingCodes.QrDestinationChanged, FindingCodes.PayloadDeviceCodeLogin,
         FindingCodes.ReputationBlocklisted, FindingCodes.PayloadDangerousScheme, FindingCodes.PageInsecureCredentialForm,
         FindingCodes.PageBrandContentMismatch, FindingCodes.DomainTyposquatting, FindingCodes.DomainTldTypo,
         FindingCodes.UrlXssPayload, FindingCodes.UrlSqliPayload, FindingCodes.RedirectDowngradeToHttp,
@@ -50,7 +62,8 @@ public sealed class PlainLanguageReportBuilder
         FindingCodes.UrlShortenerDetected, FindingCodes.DomainRecentlyRegistered, FindingCodes.RedirectCrossDomain,
         FindingCodes.PageMetaRefreshRedirect, FindingCodes.PageHiddenIframe, FindingCodes.PageObfuscatedScript,
         FindingCodes.UrlPathTraversal, FindingCodes.TlsCertificateNew, FindingCodes.DomainSuspiciousTld,
-        FindingCodes.UrlNonHttpsScheme, FindingCodes.PayloadNonUrlAction, FindingCodes.PayloadMalformedUrl
+        FindingCodes.UrlNonHttpsScheme, FindingCodes.PayloadNonUrlAction, FindingCodes.PayloadMalformedUrl,
+        FindingCodes.PayloadAppDeepLink, FindingCodes.QrMultipleCodes
     ];
 
     private static readonly Dictionary<string, Func<TechnicalFinding, string>> Sentences = new(StringComparer.Ordinal)
@@ -62,6 +75,14 @@ public sealed class PlainLanguageReportBuilder
             _ => "Bu adres, Türkiye'nin resmi siber güvenlik merkezi USOM tarafından zararlı olarak listelenmiş."
         },
         [FindingCodes.PayloadDangerousScheme] = _ => "Bu QR kod bir web sitesi değil, telefonunuzda kod çalıştırmaya çalışan bir komut içeriyor.",
+        [FindingCodes.PayloadDeviceLink] = f => $"Bu QR kod bir site açmıyor; {Meta(f, "service", "mesajlaşma")} hesabınızı başka birinin cihazına bağlıyor.",
+        [FindingCodes.PageDeviceLink] = f => $"Açılan sayfa sizi {Meta(f, "service", "mesajlaşma")} hesabınızı başka bir cihaza bağlayan bir adrese gönderiyor.",
+        [FindingCodes.PayloadDeviceCodeLogin] = f => $"Bu QR kod, başka bir cihazın {Meta(f, "service", "hesap")} ile oturum açmasını onaylama adımına götürüyor.",
+        [FindingCodes.PayloadAppDeepLink] = f => $"Bu QR kod bir web sitesi değil, telefonunuzdaki bir uygulamayı açıyor ({f.ObservedValue}).",
+        [FindingCodes.QrNestedCodes] = _ => "Bu görüntüde iç içe geçmiş, farklı yerlere giden iki QR kod var. Biri masum görünürken diğeri sizi başka yere götürebilir.",
+        [FindingCodes.QrMultipleCodes] = f => $"Görüntüde birden fazla QR kod var ({f.ObservedValue}). Hepsini inceledik; burada en riskli olanı görüyorsunuz.",
+        [FindingCodes.QrSplitReassembled] = _ => "Bu QR kod parçalara bölünmüş. Parçaları birleştirip okuduk; bu yöntem e-posta güvenlik filtrelerinden kaçmak için kullanılır.",
+        [FindingCodes.QrDestinationChanged] = f => $"Bu QR kod {Meta(f, "firstSeen", "daha önce")} tarihinde {Meta(f, "oldSite", "başka bir site")} adresine gidiyordu, şimdi {Meta(f, "newSite", "farklı bir site")} adresine gidiyor.",
         [FindingCodes.PageInsecureCredentialForm] = f => $"Sayfa sizden bilgi istiyor ({f.ObservedValue}) ama bu bilgileri şifrelemeden gönderiyor. Yazdıklarınızı aynı ağdaki biri okuyabilir.",
         [FindingCodes.PageBrandContentMismatch] = f => $"Sayfa kendini {Brand(f)} olarak tanıtıyor ve giriş bilgisi istiyor, ama adres {Brand(f)}'a ait değil.",
         [FindingCodes.DomainTyposquatting] = f => $"Adres, {Meta(f, "brand", "bilinen bir kurum")} adresine çok benziyor ama harfleri farklı ({Meta(f, "label", "")}). Bu, sahte site kurmanın en yaygın yöntemi.",
@@ -99,6 +120,13 @@ public sealed class PlainLanguageReportBuilder
     {
         [FindingCodes.ReputationBlocklisted] = "Bu siteye girenlerin bilgileri çalındığı veya cihazlarına zararlı yazılım bulaştığı daha önce tespit edildi.",
         [FindingCodes.PayloadDangerousScheme] = "Telefonunuzda sizin izniniz olmadan işlem yapılabilir.",
+        [FindingCodes.PayloadDeviceLink] = "Bağlanan kişi mesajlarınızı okuyabilir ve sizin adınıza yazabilir. Siz telefonunuzda bir şey fark etmeyebilirsiniz.",
+        [FindingCodes.PageDeviceLink] = "Bağlanan kişi mesajlarınızı okuyabilir ve sizin adınıza yazabilir. Siz telefonunuzda bir şey fark etmeyebilirsiniz.",
+        [FindingCodes.PayloadDeviceCodeLogin] = "Size verilen kodu girerseniz, kodu gönderen kişi şifrenizi bilmeden hesabınıza girebilir.",
+        [FindingCodes.PayloadAppDeepLink] = "Uygulamada sizden bir onay, ödeme veya bağlama işlemi istenebilir.",
+        [FindingCodes.QrNestedCodes] = "Güvenlik kontrolü temiz kodu görürken telefonunuz zararlı olanı açabilir.",
+        [FindingCodes.QrSplitReassembled] = "E-posta güvenliği bu kodu görmediği için sizi uyaramaz; sahte bir giriş sayfasına gidebilirsiniz.",
+        [FindingCodes.QrDestinationChanged] = "Daha önce güvenli bulduğunuz bir kod sizi artık sahte bir siteye götürüyor olabilir.",
         [FindingCodes.PageInsecureCredentialForm] = "Aynı Wi-Fi ağındaki biri (kafe, otobüs, AVM) yazdığınız şifreyi veya kart numarasını görebilir.",
         [FindingCodes.PageBrandContentMismatch] = "Girdiğiniz şifre ve kart bilgileri bankaya değil dolandırıcılara gider. Hesabınız boşaltılabilir.",
         [FindingCodes.DomainTyposquatting] = "Gerçek siteye girdiğinizi sanıp şifrenizi dolandırıcılara verebilirsiniz.",
@@ -173,6 +201,14 @@ public sealed class PlainLanguageReportBuilder
             f.Code is FindingCodes.RedirectCheckTimeout or FindingCodes.RedirectCheckNetworkError or FindingCodes.RedirectCheckDnsFailed);
         var (verdict, title, subtitle) = (overallRisk, isUrl) switch
         {
+            _ when codes.Contains(FindingCodes.PayloadDeviceLink) || codes.Contains(FindingCodes.PageDeviceLink) =>
+                ("danger", "🛑 Bu kodu okutmayın: hesabınız ele geçirilebilir", "Bu kod bir site açmak yerine hesabınızı başka bir cihaza bağlıyor."),
+            _ when codes.Contains(FindingCodes.QrNestedCodes) =>
+                ("danger", "🛑 Bu kodu okutmayın: iç içe iki QR var", "Aynı görüntüde farklı yerlere giden iki kod gizlenmiş."),
+            _ when codes.Contains(FindingCodes.QrSplitReassembled) =>
+                ("danger", "🛑 Bu kodu okutmayın: parçalanmış QR", "Kod, güvenlik filtrelerinden kaçacak şekilde parçalara bölünmüş."),
+            _ when codes.Contains(FindingCodes.QrDestinationChanged) =>
+                (overallRisk == RiskLevel.High ? "danger" : "caution", "⚠️ Bu QR kodun hedefi değişmiş", "Kod, daha önce okuttuğunuzda başka bir siteye gidiyordu."),
             (_, false) when payload.PayloadType is PayloadType.PlainText or PayloadType.Unknown or PayloadType.VCard =>
                 ("info", "Bu QR kod bir bağlantı değil", "İçerik yalnızca metin; açılacak bir site yok."),
             (RiskLevel.High, _) =>
@@ -196,14 +232,41 @@ public sealed class PlainLanguageReportBuilder
             reasons.Take(5).ToList(),
             BuildAdvice(codes, verdict),
             BuildPassedChecks(payload, codes, inspection, reputationChecked, siteUnreachable),
-            notChecked);
+            notChecked,
+            OpenBlockingCodes.Any(codes.Contains),
+            BuildBlockReason(codes));
     }
+
+    private static string? BuildBlockReason(HashSet<string> codes) =>
+        codes.Contains(FindingCodes.PayloadDeviceLink) || codes.Contains(FindingCodes.PageDeviceLink)
+            ? "Hesabınızı başka bir cihaza bağladığı için açma engellendi."
+            : codes.Contains(FindingCodes.QrNestedCodes)
+                ? "İç içe iki farklı QR kod bulunduğu için açma engellendi."
+                : codes.Contains(FindingCodes.QrSplitReassembled)
+                    ? "QR kod parçalara bölünmüş olduğu için açma engellendi."
+                    : null;
 
     private static List<string> BuildAdvice(HashSet<string> codes, string verdict)
     {
         var advice = new List<string>();
 
         bool Any(params string[] c) => c.Any(codes.Contains);
+
+        if (Any(FindingCodes.PayloadDeviceLink, FindingCodes.PageDeviceLink))
+        {
+            advice.Add("Bu kodu bilgisayarınızda, resmi uygulamayı kurarken kendiniz açmadıysanız kesinlikle okutmayın.");
+            advice.Add("Daha önce okuttuysanız uygulamada Ayarlar > Bağlı Cihazlar bölümünü açın ve tanımadığınız cihazları kaldırın.");
+        }
+
+        if (Any(FindingCodes.PayloadDeviceCodeLogin))
+        {
+            advice.Add("Bu girişi siz başlatmadıysanız devam etmeyin ve size gönderilen hiçbir kodu girmeyin.");
+        }
+
+        if (Any(FindingCodes.QrDestinationChanged))
+        {
+            advice.Add("Kodun sahibine (işletme, okul, kurum) hedefin neden değiştiğini sorun; öğrenene kadar bilgi girmeyin.");
+        }
 
         if (Any(FindingCodes.DomainTyposquatting, FindingCodes.DomainBrandImpersonation, FindingCodes.PageBrandContentMismatch,
                 FindingCodes.DomainTldTypo, FindingCodes.DomainFreeHosting, FindingCodes.DomainEmbeddedTld, FindingCodes.UrlBrandInPath))
@@ -212,7 +275,8 @@ public sealed class PlainLanguageReportBuilder
         }
 
         if (Any(FindingCodes.PageInsecureCredentialForm, FindingCodes.PageSensitiveOverHttp, FindingCodes.PageFormCrossDomainSubmit,
-                FindingCodes.RedirectDowngradeToHttp, FindingCodes.TlsCertificateInvalid) || verdict == "danger")
+                FindingCodes.RedirectDowngradeToHttp, FindingCodes.TlsCertificateInvalid) ||
+            (verdict == "danger" && !Any(FindingCodes.PayloadDeviceLink)))
         {
             advice.Add("Bu sayfaya şifre, kart bilgisi, T.C. kimlik numarası veya SMS ile gelen kodu girmeyin.");
         }

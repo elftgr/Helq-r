@@ -11,7 +11,7 @@ export async function fetchHealth() {
   return response.json();
 }
 
-export async function analyzePayload({ rawPayload, mode, traceRedirects, inspectPage, checkReputation }) {
+export async function analyzePayload({ rawPayload, mode, traceRedirects, inspectPage, checkReputation, scan, knownDestinations }) {
   const response = await fetch("/api/analyze", {
     method: "POST",
     headers: {
@@ -23,7 +23,9 @@ export async function analyzePayload({ rawPayload, mode, traceRedirects, inspect
       mode,
       traceRedirects,
       inspectPage,
-      checkReputation
+      checkReputation,
+      scan,
+      knownDestinations
     })
   });
 

@@ -389,6 +389,17 @@ public sealed partial class PageInspectionAnalyzer
             findings.Add(Verified(FindingCodes.PageMetaRefreshRedirect, FindingCategory.Content, Truncate(targetUri.AbsoluteUri, 80)));
         }
 
+        // 8) Sayfa ziyaretçiyi bir hesap bağlama adresine gönderiyor (ör. sahte "Signal grubuna katıl" sayfası)
+        if (DeviceLinkDetector.TryDetectInPage(pageUri, html, out var deviceLink))
+        {
+            findings.Add(TechnicalFinding.CreateVerified(
+                FindingCodes.PageDeviceLink,
+                FindingCategory.Content,
+                $"{deviceLink.Service} ({deviceLink.Marker})",
+                nameof(PageInspectionAnalyzer),
+                new Dictionary<string, string> { ["service"] = deviceLink.Service }));
+        }
+
         return new HtmlFacts(title, hasPassword, hasCard, hasIdentity, forms.Count);
     }
 

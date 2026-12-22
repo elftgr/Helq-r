@@ -12,7 +12,10 @@ public enum PayloadType
     Tel = 4,
     Mailto = 5,
     VCard = 6,
-    PlainText = 7
+    PlainText = 7,
+
+    /// <summary>Web sayfası yerine yüklü bir uygulamayı açan içerik (ör. sgnl://, tg://, intent://).</summary>
+    AppLink = 8
 }
 
 /// <summary>

@@ -31,6 +31,12 @@ public sealed class AnalyzeRequest
     /// <summary>Kara listelere ve alan adı yaşına bak (belirtilmezse <see cref="TraceRedirects"/> ile aynı).</summary>
     public bool? CheckReputation { get; }
 
+    /// <summary>Görüntüdeki diğer kodlar ve yerleşim bilgisi (elle girişte boş).</summary>
+    public QrScanContext? Scan { get; }
+
+    /// <summary>Kullanıcının cihazında saklanan ilk hedefler; anahtar ham QR içeriğidir.</summary>
+    public IReadOnlyDictionary<string, KnownDestination>? KnownDestinations { get; }
+
     [JsonIgnore]
     public bool ShouldInspectPage => InspectPage ?? TraceRedirects;
 
@@ -43,7 +49,9 @@ public sealed class AnalyzeRequest
         AnalysisMode mode = AnalysisMode.Compare,
         bool traceRedirects = true,
         bool? inspectPage = null,
-        bool? checkReputation = null)
+        bool? checkReputation = null,
+        QrScanContext? scan = null,
+        IReadOnlyDictionary<string, KnownDestination>? knownDestinations = null)
     {
         ArgumentNullException.ThrowIfNull(rawPayload);
         if (!Enum.IsDefined(mode))
@@ -56,6 +64,8 @@ public sealed class AnalyzeRequest
         TraceRedirects = traceRedirects;
         InspectPage = inspectPage;
         CheckReputation = checkReputation;
+        Scan = scan;
+        KnownDestinations = knownDestinations;
     }
 }
 
@@ -395,6 +405,9 @@ public sealed class AnalyzeResponse
 
     /// <summary>Aşama süreleri (ms): yönlendirme, ön ziyaret, itibar. Yavaşlığın nerede olduğunu gösterir.</summary>
     public IReadOnlyDictionary<string, long> StageTimingsMs { get; }
+
+    /// <summary>Aynı görüntüde birden fazla kod varsa her birinin sonucu; tek kodda boş.</summary>
+    public IReadOnlyList<ScannedCodeSummary> ScannedCodes { get; init; } = [];
 
     [JsonConstructor]
     public AnalyzeResponse(

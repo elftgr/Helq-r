@@ -1,4 +1,5 @@
 using System.Text;
+using QRGuard.Core.Analyzers;
 using QRGuard.Core.Models;
 
 namespace QRGuard.Core.Parsing;
@@ -12,6 +13,16 @@ public sealed partial class QrPayloadParser
         @"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}(?::\d{1,5})?(?:[/?#]\S*)?$",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
     private static partial System.Text.RegularExpressions.Regex BareDomainRegex();
+
+    // "uygulama://..." biçimindeki derin bağlantılar.
+    [System.Text.RegularExpressions.GeneratedRegex(
+        @"^[a-z][a-z0-9+.-]*://\S",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex AppSchemeRegex();
+
+    // "//" kullanmadan uygulama açan şemalar.
+    private static readonly string[] OpaqueAppSchemes =
+        ["tsdevice:", "fido:", "intent:", "itms-services:", "bitcoin:", "ethereum:", "facetime:", "facetime-audio:"];
 
     private static readonly string[] DangerousSchemes = ["javascript:", "data:", "file:"];
     private static readonly string[] ExplicitUrlSchemes = ["http://", "https://", "ftp://"];
@@ -60,6 +71,21 @@ public sealed partial class QrPayloadParser
             return ParseUrl(preservedRaw, trimmed, isDangerousScheme, isImplicitWww);
         }
 
+        if (AppSchemeRegex().IsMatch(trimmed) ||
+            OpaqueAppSchemes.Any(s => trimmed.StartsWith(s, StringComparison.OrdinalIgnoreCase)))
+        {
+            return new ParsedPayload(
+                preservedRaw,
+                PayloadType.AppLink,
+                scheme: trimmed[..trimmed.IndexOf(':')].ToLowerInvariant());
+        }
+
+        // WhatsApp'ın bağlama kodu şema taşımaz ("2@..."), ama düz metin gibi zararsız sayılmamalıdır.
+        if (DeviceLinkDetector.TryDetect(trimmed, out _))
+        {
+            return new ParsedPayload(preservedRaw, PayloadType.AppLink);
+        }
+
         return new ParsedPayload(preservedRaw, PayloadType.PlainText);
     }
 
@@ -71,6 +97,22 @@ public sealed partial class QrPayloadParser
         ArgumentNullException.ThrowIfNull(payload);
 
         var findings = new List<TechnicalFinding>();
+
+        if (payload.PayloadType is PayloadType.Url or PayloadType.AppLink)
+        {
+            if (DeviceLinkDetector.TryDetect(payload.NormalizedUrl ?? payload.RawText, out var action))
+            {
+                findings.Add(CreateAccountActionFinding(action, nameof(QrPayloadParser)));
+            }
+            else if (payload.PayloadType == PayloadType.AppLink)
+            {
+                findings.Add(TechnicalFinding.CreateVerified(
+                    FindingCodes.PayloadAppDeepLink,
+                    FindingCategory.Payload,
+                    (payload.Scheme ?? "uygulama") + ":",
+                    nameof(QrPayloadParser)));
+            }
+        }
 
         if (payload.PayloadType is PayloadType.Wifi or PayloadType.Sms or PayloadType.Tel or PayloadType.Mailto)
         {
@@ -116,6 +158,18 @@ public sealed partial class QrPayloadParser
         }
 
         return findings;
+    }
+
+    /// <summary>Tespit edilen hesap işlemini bulguya çevirir; gizli anahtar veya jeton bulguya yazılmaz.</summary>
+    public static TechnicalFinding CreateAccountActionFinding(AccountActionMatch action, string sourceAnalyzer, string? prefix = null)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        return TechnicalFinding.CreateVerified(
+            action.Kind == AccountActionKind.DeviceLink ? FindingCodes.PayloadDeviceLink : FindingCodes.PayloadDeviceCodeLogin,
+            FindingCategory.Payload,
+            $"{prefix}{action.Service} ({action.Marker})",
+            sourceAnalyzer,
+            new Dictionary<string, string> { ["service"] = action.Service });
     }
 
     private static string BuildSummary(string prefix, string? target) =>

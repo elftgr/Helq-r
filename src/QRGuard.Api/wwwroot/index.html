@@ -14,9 +14,9 @@
   <link rel="icon" type="image/png" href="icons/favicon.png" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <title>HELQ-R — Zero-Click QR Güvenlik ve Kanıt Temelli Analiz</title>
-  <link rel="stylesheet" href="css/styles.css?v=20261215c" />
+  <link rel="stylesheet" href="css/styles.css?v=20261222a" />
   <script defer src="vendor/jsQR.js"></script>
-  <script type="module" src="js/app.js?v=20261215c"></script>
+  <script type="module" src="js/app.js?v=20261222a"></script>
 </head>
 
 <body>
@@ -105,6 +105,7 @@
               <button type="button" class="sample-chip c-pink" data-sample="miscoroft.com">Harf Hatalı Taklit</button>
               <button type="button" class="sample-chip c-purple" data-sample="https://paypal-giris.appspot.com/login">Ücretsiz Barındırma</button>
               <button type="button" class="sample-chip c-blue" data-sample="https://www.isbank.com.tr/arama?q=%3Cscript%3Ealert(document.cookie)%3C/script%3E">XSS Bağlantısı</button>
+              <button type="button" class="sample-chip c-purple" data-sample="sgnl://linkdevice?uuid=ORNEK-GECERSIZ&amp;pub_key=ORNEK-GECERSIZ">Hesap Ele Geçiren QR</button>
               <button type="button" class="sample-chip c-pink" data-sample="bleakmidnight.com">Zararlı Yazılım Sitesi</button>
             </div>
           </div>
@@ -112,9 +113,9 @@
 
         <div id="tab-image" class="tab-panel" hidden>
           <div id="drop-zone" class="drop-zone">
-            <p>QR kod içeren görseli buraya sürükleyin veya seçin</p>
+            <p>QR kod içeren görseli buraya sürükleyin veya seçin. QR iki parçaya bölünmüşse iki görseli birlikte seçin.</p>
             <label class="secondary-btn" for="qr-image-input">Görsel Dosyası Seç</label>
-            <input id="qr-image-input" type="file" accept="image/*" hidden />
+            <input id="qr-image-input" type="file" accept="image/*" multiple hidden />
             <p id="image-decode-status" class="muted">Çözümleme tamamen tarayıcınız içinde yapılır; hiçbir bağlantı otomatik açılmaz.</p>
           </div>
         </div>
@@ -161,6 +162,7 @@
 
     <section id="results-section" class="main-stack" hidden aria-live="polite">
       <div id="citizen-report-container"></div>
+      <div id="scanned-codes-container"></div>
 
       <div id="karsilastirma">
         <h2 class="section-title">Yöntem Karşılaştırması</h2>

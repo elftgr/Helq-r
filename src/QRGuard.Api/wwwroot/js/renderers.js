@@ -133,6 +133,18 @@ export function renderSafeActionGate(container, response, onAction) {
     const hasUnverified = (response.findings || []).some((f) => f.status === "Unverified");
     const requiresConfirmation = Boolean(methodC?.requiresExplicitConfirmation) || effectiveRisk !== "Low" || hasUnverified;
 
+    const report = response.citizenReport;
+    if (report?.openBlocked) {
+        container.innerHTML = `
+          <div class="gate-line blocked">${ICONS.lock}<strong>Güvenli Çıkış Kapısı</strong>
+            <span>— ${escapeHtml(report.blockReason || "Bu QR kodun açılması engellendi.")}</span>
+            ${riskPill("High")}
+            <span class="gate-actions"><button type="button" class="ghost-btn" data-act="cancel">Temizle</button></span>
+          </div>`;
+        container.querySelector('[data-act="cancel"]').addEventListener("click", () => onAction("cancelled", null));
+        return;
+    }
+
     if (payload.payloadType !== "Url" || !payload.normalizedUrl) {
         container.innerHTML = `
           <div class="gate-line">${ICONS.lock}<strong>Güvenli Çıkış Kapısı</strong>
@@ -321,6 +333,20 @@ function detailCard(icon, title, body) {
 
 function row(label, value) {
     return `<div class="row"><span class="lbl">${escapeHtml(label)}:</span> <span class="val">${value}</span></div>`;
+}
+
+// Aynı görüntüde birden fazla kod okunduysa her birini kendi sonucuyla listeler.
+export function renderScannedCodes(container, codes) {
+    if (!codes || codes.length < 2) {
+        container.innerHTML = "";
+        return;
+    }
+    container.innerHTML = detailCard(ICONS.search, `Görüntüde Bulunan ${codes.length} QR Kod`, codes.map((c) => `
+        <div class="scan-code">
+          <span class="mono">${escapeHtml(c.rawText)}</span>
+          ${riskPill(c.riskLevel)}
+          ${c.isPrimary ? `<small class="muted">Yukarıdaki rapor bu koda ait</small>` : ""}
+        </div>`).join(""));
 }
 
 export function renderPayloadSummary(container, response) {

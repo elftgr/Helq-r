@@ -12,6 +12,14 @@ Yalnızca `VerificationStatus.Verified` bulgular puanlanır. Her bulgu kodu en f
 | Bulgu Kodu (`FindingCodes`) | Kategori | Ağırlık | Açıklama |
 |---|---|---:|---|
 | `PAYLOAD_DANGEROUS_SCHEME` | `Payload` | 100 | `javascript:`, `data:`, `file:` şemaları (kod çalıştırma / gömülü içerik) |
+| `PAYLOAD_DEVICE_LINK` | `Payload` | 100 | Hesabı başka cihaza bağlayan kod (Signal `sgnl://linkdevice`, WhatsApp, Telegram, Discord, Steam, WeChat); açma tamamen engellenir |
+| `PAGE_DEVICE_LINK` | `Content` | 100 | Ön ziyaret edilen sayfanın kodu bir hesap bağlama adresi açıyor; açma tamamen engellenir |
+| `QR_NESTED_CODES` | `Payload` | 70 | Farklı içerikli iç içe iki QR kod; açma tamamen engellenir |
+| `QR_SPLIT_REASSEMBLED` | `Payload` | 60 | Kod ancak ayrı parçalar birleştirilince okundu; açma tamamen engellenir |
+| `QR_DESTINATION_CHANGED` | `Redirect` | 45 | Aynı QR, bu cihazdaki ilk okutmaya göre başka bir siteye gidiyor |
+| `PAYLOAD_DEVICE_CODE_LOGIN` | `Payload` | 45 | Cihaz koduyla oturum açma sayfası (Microsoft, Google, GitHub) veya `FIDO:/` |
+| `PAYLOAD_APP_DEEP_LINK` | `Payload` | 30 | Web sayfası yerine uygulama açan diğer şemalar (`intent://`, `tg://`, `bitcoin:` vb.) |
+| `QR_MULTIPLE_CODES` | `Payload` | 10 | Aynı görüntüde yan yana birden fazla farklı kod (hepsi analiz edilir) |
 | `DOMAIN_TYPOSQUATTING` | `Domain` | 60 | Bilinen markanın harf hatalı / harfleri karıştırılmış / rakam ikameli taklidi (`miscoroft.com`, `edevelt.org`, `paypa1.com`) |
 | `DOMAIN_TLD_TYPO` | `Domain` | 45 | Gerçekte olmayan, yaygın uzantıya benzeyen TLD (`.coms`, `.con`, `.orgs`) |
 | `DOMAIN_BRAND_IMPERSONATION` | `Domain` | 35 | Bilinen marka/kurum adıyla benzerlik (resmi domain hariç) |

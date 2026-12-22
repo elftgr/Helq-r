@@ -113,6 +113,10 @@ public sealed class QrAnalysisService
         }
     }
 
+    /// <summary>
+    /// İsteği analiz eder. Görüntüde birden fazla kod okunduysa hepsi incelenir ve en riskli olanın raporu döner;
+    /// böylece masum görünen kod, yanındaki veya içindeki zararlı kodu gizleyemez.
+    /// </summary>
     public async Task<AnalyzeResponse> AnalyzeAsync(
         AnalyzeRequest request,
         CancellationToken cancellationToken = default)
@@ -123,9 +127,69 @@ public sealed class QrAnalysisService
             throw new ArgumentException("QR içeriği boş olamaz.", nameof(request));
         }
 
+        var payloads = new[] { request.RawPayload }
+            .Concat(request.Scan?.OtherPayloads ?? [])
+            .Select(p => p.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (payloads.Count == 1)
+        {
+            // Diğer kodlar asıl kodun aynısıysa (ör. yinelenen etiket) ikinci bir kod yok demektir.
+            var single = new QrScanContext(reassembledFromParts: request.Scan?.ReassembledFromParts ?? false);
+            return await AnalyzePayloadAsync(request, request.RawPayload, single, cancellationToken).ConfigureAwait(false);
+        }
+
+        var watch = Stopwatch.StartNew();
+        var responses = await Task.WhenAll(payloads.Select(p => AnalyzePayloadAsync(
+            request,
+            p,
+            new QrScanContext(request.Scan!.Layout, payloads.Where(o => o != p).ToList(), request.Scan.ReassembledFromParts),
+            cancellationToken))).ConfigureAwait(false);
+
+        // Sıralama kodların kendi içeriğine göredir; "iç içe" gibi görüntü bulguları hepsinde ortaktır ve ayırt etmez.
+        var primary = responses.MaxBy(r => r.ScannedCodes[0].Score)!;
+        return new AnalyzeResponse(
+            primary.AnalyzedAtUtc, primary.RequestedMode, primary.Payload, primary.RedirectTrace, primary.Findings,
+            primary.Features, primary.MethodA, primary.MethodB, primary.MethodC, watch.ElapsedMilliseconds,
+            primary.PageInspection, primary.CitizenReport, primary.StageTimingsMs)
+        {
+            ScannedCodes = responses.Select(r => r.ScannedCodes[0] with { IsPrimary = ReferenceEquals(r, primary) }).ToList()
+        };
+    }
+
+    /// <summary>Kodun, görüntüdeki yerleşimden bağımsız kendi riskini özetler.</summary>
+    private ScannedCodeSummary SummarizeCode(
+        ParsedPayload payload, IEnumerable<TechnicalFinding> findings, UrlFeatureRow features, RedirectTrace? trace)
+    {
+        var own = findings.Where(f => f.SourceAnalyzer != nameof(ScanContextAnalyzer) || f.Code == FindingCodes.QrDestinationChanged).ToList();
+        var result = _methodCEngine.Evaluate(payload, own, _methodAEngine.Evaluate(own), _methodBEngine.Evaluate(features));
+        return new ScannedCodeSummary(
+            payload.RawText, result.RiskLevel, result.Score, trace is { Completed: true } ? trace.FinalUrl : null, IsPrimary: false);
+    }
+
+    /// <summary>Yönlendirme zinciri http dışı bir hesap bağlama adresine (ör. sgnl://linkdevice) çıkıyorsa bulgu üretir.</summary>
+    private static IEnumerable<TechnicalFinding> DetectDeviceLinkInRedirects(RedirectTrace? trace)
+    {
+        foreach (var hop in trace?.Hops ?? [])
+        {
+            if (DeviceLinkDetector.TryDetect(hop.LocationHeader, out var action) && action.Kind == AccountActionKind.DeviceLink)
+            {
+                return [QrPayloadParser.CreateAccountActionFinding(action, nameof(DeviceLinkDetector), "yönlendirme: ")];
+            }
+        }
+
+        return [];
+    }
+
+    private async Task<AnalyzeResponse> AnalyzePayloadAsync(
+        AnalyzeRequest request,
+        string rawPayload,
+        QrScanContext? scan,
+        CancellationToken cancellationToken)
+    {
         var totalStopwatch = Stopwatch.StartNew();
 
-        var payload = _parser.Parse(request.RawPayload);
+        var payload = _parser.Parse(rawPayload);
         var timings = new Dictionary<string, long>(StringComparer.Ordinal);
 
         static bool IsWebUrl(ParsedPayload p) =>
@@ -191,6 +255,14 @@ public sealed class QrAnalysisService
         var findings = BuildStaticFindings(payload);
         findings.AddRange(redirectResult.Findings);
         findings.AddRange(AnalyzeFinalDestination(payload, redirectResult.Trace, findings));
+        AddNew(findings, DetectDeviceLinkInRedirects(redirectResult.Trace));
+        AddNew(findings, ScanContextAnalyzer.Analyze(scan, rawPayload));
+        if (ScanContextAnalyzer.CompareDestination(
+                request.KnownDestinations?.GetValueOrDefault(rawPayload.Trim()), redirectResult.Trace) is { } changed)
+        {
+            findings.Add(changed);
+        }
+
 
         // Güvenli ön ziyaret + itibar: yalnızca kullanıcı izin verdiyse ve URL http(s) ise.
         PageInspectionSummary? inspectionSummary = null;
@@ -279,6 +351,11 @@ public sealed class QrAnalysisService
             totalElapsedMs: totalStopwatch.ElapsedMilliseconds,
             pageInspection: inspectionSummary,
             citizenReport: citizenReport,
-            stageTimingsMs: timings);
+            stageTimingsMs: timings)
+        {
+            ScannedCodes = scan is { OtherPayloads.Count: > 0 }
+                ? [SummarizeCode(payload, findings, features, redirectResult.Trace)]
+                : []
+        };
     }
 }

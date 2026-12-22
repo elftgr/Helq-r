@@ -1,5 +1,5 @@
 // HELQ-R uygulama kabuğu: arayüz dosyaları önbellekten hızlı açılır, analiz istekleri her zaman sunucuya gider.
-const SHELL = "helqr-shell-20261215c";
+const SHELL = "helqr-shell-20261222a";
 const SHELL_FILES = ["./", "index.html", "manifest.webmanifest", "vendor/jsQR.js", "icons/icon-192.png"];
 
 self.addEventListener("install", (event) => {

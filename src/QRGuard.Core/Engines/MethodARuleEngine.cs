@@ -20,6 +20,16 @@ public sealed class MethodARuleEngine
         {
             // Tehlikeli şema (javascript:, data:, file:) tek başına yüksek risktir.
             [FindingCodes.PayloadDangerousScheme] = 100,
+            // Okutan kişinin hesabını başka bir cihaza bağlayan kod (Signal, WhatsApp, Telegram...).
+            [FindingCodes.PayloadDeviceLink] = 100,
+            [FindingCodes.PageDeviceLink] = 100,
+            // Farklı içerikli iç içe iki kodun ve parçalanmış kodun bilinen meşru kullanımı yoktur.
+            [FindingCodes.QrNestedCodes] = 70,
+            [FindingCodes.QrSplitReassembled] = 60,
+            [FindingCodes.QrDestinationChanged] = 45,
+            [FindingCodes.PayloadDeviceCodeLogin] = 45,
+            [FindingCodes.PayloadAppDeepLink] = 30,
+            [FindingCodes.QrMultipleCodes] = 10,
             // Bilinen bir markanın harf hatası / harf yer değiştirmesiyle taklit edilmesi (ör. miscoroft.com, edevelt.org).
             [FindingCodes.DomainTyposquatting] = 60,
             // Gerçekte var olmayan, yaygın uzantıya benzeyen TLD (ör. google.coms, paypal.con).

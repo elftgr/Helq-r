@@ -62,6 +62,16 @@ public static class FindingCodes
     public const string PayloadMalformedUrl = "PAYLOAD_MALFORMED_URL";
     public const string PayloadDangerousScheme = "PAYLOAD_DANGEROUS_SCHEME";
 
+    // Hesap ele geçirme (cihaz bağlama) ve QR düzeyindeki hileler
+    public const string PayloadDeviceLink = "PAYLOAD_DEVICE_LINK";
+    public const string PayloadDeviceCodeLogin = "PAYLOAD_DEVICE_CODE_LOGIN";
+    public const string PayloadAppDeepLink = "PAYLOAD_APP_DEEP_LINK";
+    public const string PageDeviceLink = "PAGE_DEVICE_LINK";
+    public const string QrNestedCodes = "QR_NESTED_CODES";
+    public const string QrMultipleCodes = "QR_MULTIPLE_CODES";
+    public const string QrSplitReassembled = "QR_SPLIT_REASSEMBLED";
+    public const string QrDestinationChanged = "QR_DESTINATION_CHANGED";
+
     // Unverified / Security
     public const string RedirectCheckSsrfBlocked = "REDIRECT_CHECK_SSRF_BLOCKED";
     public const string RedirectCheckTimeout = "REDIRECT_CHECK_TIMEOUT";
@@ -116,6 +126,14 @@ public static class FindingCodes
         PayloadNonUrlAction,
         PayloadMalformedUrl,
         PayloadDangerousScheme,
+        PayloadDeviceLink,
+        PayloadDeviceCodeLogin,
+        PayloadAppDeepLink,
+        PageDeviceLink,
+        QrNestedCodes,
+        QrMultipleCodes,
+        QrSplitReassembled,
+        QrDestinationChanged,
         RedirectCheckSsrfBlocked,
         RedirectCheckTimeout,
         RedirectCheckDnsFailed,

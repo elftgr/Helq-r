@@ -20,6 +20,13 @@ public sealed class MethodCHybridEngine
     public static IReadOnlySet<string> CriticalFindingCodes { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
         FindingCodes.PayloadDangerousScheme,
+        FindingCodes.PayloadDeviceLink,
+        FindingCodes.PageDeviceLink,
+        FindingCodes.PayloadDeviceCodeLogin,
+        FindingCodes.PayloadAppDeepLink,
+        FindingCodes.QrNestedCodes,
+        FindingCodes.QrSplitReassembled,
+        FindingCodes.QrDestinationChanged,
         FindingCodes.DomainTyposquatting,
         FindingCodes.DomainTldTypo,
         FindingCodes.DomainPunycodeIdn,

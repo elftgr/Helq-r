@@ -1,5 +1,6 @@
-import { analyzePayload, fetchHealth, logExperimentDecision } from "./api-client.js?v=20261215c";
-import { CameraQrScanner, decodeImageFile } from "./qr-scanner.js?v=20261215c";
+import { analyzePayload, fetchHealth, logExperimentDecision } from "./api-client.js?v=20261222a";
+import { knownDestinationsFor, rememberDestinations } from "./destination-memory.js?v=20261222a";
+import { CameraQrScanner, decodeImageFiles } from "./qr-scanner.js?v=20261222a";
 import {
     applyModeVisibility,
     renderCitizenReport,
@@ -8,8 +9,9 @@ import {
     renderEvidenceAndUnverified,
     renderPayloadSummary,
     renderRedirectTrace,
+    renderScannedCodes,
     renderSettings
-} from "./renderers.js?v=20261215c";
+} from "./renderers.js?v=20261222a";
 
 const state = {
     mode: "Compare",
@@ -37,6 +39,7 @@ const settingsPanel = $("settings-panel");
 const settingsBody = $("settings-body");
 
 const citizenReportContainer = $("citizen-report-container");
+const scannedCodesContainer = $("scanned-codes-container");
 const comparisonContainer = $("comparison-container");
 const payloadSummaryContainer = $("payload-summary-container");
 const redirectTraceContainer = $("redirect-trace-container");
@@ -91,7 +94,8 @@ function metaText(response) {
     return `Toplam Süre: ${response.totalElapsedMs} ms  •  Analiz Modu: ${MODE_LABELS[state.mode]}  •  Durum: ${live ? "Güvenli Tarama" : "Çevrimdışı Analiz"}`;
 }
 
-async function runAnalysis() {
+// scan: kamera/görselden gelen yerleşim bilgisi; elle girişte null.
+async function runAnalysis(scan = null) {
     clearError();
     const rawPayload = manualInput.value;
     if (!rawPayload || !rawPayload.trim()) {
@@ -104,8 +108,11 @@ async function runAnalysis() {
 
     try {
         // Üç yöntem her zaman birlikte hesaplanır; görünüm modu yalnızca ekranda hangi kartın görüneceğini seçer.
+        const payloads = [rawPayload.trim(), ...(scan?.otherPayloads || [])];
         const response = await analyzePayload({
             rawPayload: rawPayload.trim(),
+            scan,
+            knownDestinations: knownDestinationsFor(payloads),
             mode: "Compare",
             traceRedirects: toggleRedirects.checked,
             inspectPage: toggleInspect.checked,
@@ -113,6 +120,10 @@ async function runAnalysis() {
         });
 
         state.lastResponse = response;
+        rememberDestinations(response);
+        if (response.scannedCodes?.length > 1) {
+            manualInput.value = response.payload.rawText;
+        }
         state.decisionStartMs = performance.now();
 
         const onAction = (action) => {
@@ -126,6 +137,11 @@ async function runAnalysis() {
                 decisionTimeMs: Math.round(performance.now() - state.decisionStartMs)
             });
 
+            if (action === "opened_after_confirmation") {
+                // Kullanıcı yeni hedefi bilerek kabul etti; bundan sonra karşılaştırma bu adresle yapılır.
+                rememberDestinations(response, true);
+            }
+
             if (action === "cancelled") {
                 resultsSection.hidden = true;
                 manualInput.value = "";
@@ -134,6 +150,7 @@ async function runAnalysis() {
         };
 
         renderCitizenReport(citizenReportContainer, response, onAction);
+        renderScannedCodes(scannedCodesContainer, response.scannedCodes);
         renderComparisonOrSingleView(comparisonContainer, response, state.mode);
         renderPayloadSummary(payloadSummaryContainer, response);
         renderRedirectTrace(redirectTraceContainer, response.redirectTrace);
@@ -151,8 +168,8 @@ async function runAnalysis() {
     }
 }
 
-async function handleImageFile(file) {
-    if (!file) {
+async function handleImageFiles(files) {
+    if (!files || files.length === 0) {
         return;
     }
 
@@ -160,11 +177,11 @@ async function handleImageFile(file) {
     imageStatus.textContent = "Görseldeki QR kod yerelde çözülüyor...";
 
     try {
-        const decoded = await decodeImageFile(file);
-        manualInput.value = decoded;
-        imageStatus.textContent = `QR çözüldü (${decoded.length} karakter). Bağlantı açılmadan analiz ediliyor...`;
+        const { payload, scan } = await decodeImageFiles(files);
+        manualInput.value = payload;
+        imageStatus.textContent = `${scan.otherPayloads.length + 1} QR çözüldü. Bağlantı açılmadan analiz ediliyor...`;
         setActiveTab("manual");
-        await runAnalysis();
+        await runAnalysis(scan);
     } catch (err) {
         imageStatus.textContent = err.message;
         showError(err.message);
@@ -242,7 +259,7 @@ $("settings-close").addEventListener("click", () => {
     settingsPanel.hidden = true;
 });
 
-analyzeBtn.addEventListener("click", runAnalysis);
+analyzeBtn.addEventListener("click", () => runAnalysis());
 manualInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
         runAnalysis();
@@ -250,8 +267,7 @@ manualInput.addEventListener("keydown", (e) => {
 });
 
 imageInput.addEventListener("change", (e) => {
-    const file = e.target.files?.[0];
-    handleImageFile(file);
+    handleImageFiles([...(e.target.files || [])]);
     imageInput.value = "";
 });
 
@@ -267,7 +283,7 @@ dropZone.addEventListener("dragleave", () => {
 dropZone.addEventListener("drop", (e) => {
     e.preventDefault();
     dropZone.classList.remove("drag-over");
-    handleImageFile(e.dataTransfer?.files?.[0]);
+    handleImageFiles([...(e.dataTransfer?.files || [])]);
 });
 
 cameraStartBtn.addEventListener("click", async () => {
@@ -279,12 +295,12 @@ cameraStartBtn.addEventListener("click", async () => {
     try {
         await cameraScanner.start(
             cameraVideo,
-            async (decoded) => {
+            async ({ payload, scan }) => {
                 stopCamera();
-                manualInput.value = decoded;
+                manualInput.value = payload;
                 cameraStatus.textContent = "QR okundu; bağlantı açılmadan analiz ediliyor.";
                 setActiveTab("manual");
-                await runAnalysis();
+                await runAnalysis(scan);
             },
             (err) => {
                 stopCamera();

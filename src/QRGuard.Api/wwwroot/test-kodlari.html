@@ -50,6 +50,8 @@
   <script src="vendor/qrcode.js"></script>
   <script>
     const CASES = [
+      { title: "\"Signal grubuna katıl\" afişi", story: "Grup daveti gibi görünüyor ama hesabı saldırganın cihazına bağlıyor. (Koddaki anahtarlar geçersizdir, kimseyi bağlamaz.)", payload: "sgnl://linkdevice?uuid=ORNEK-GECERSIZ&pub_key=ORNEK-GECERSIZ", expect: "Yüksek risk: hesabı başka cihaza bağlar, açma engellenir", level: "high" },
+      { title: "İç içe iki QR", story: "Ortadaki küçük kod Google'a, dıştaki büyük kod sahte siteye gidiyor.", payload: "miscoroft.com", inner: "https://www.google.com", expect: "Yüksek risk: iç içe iki farklı kod, açma engellenir", level: "high" },
       { title: "Afişteki kampanya kodu", story: "Kafe masasındaki QR'ın üstüne yeni bir etiket yapıştırılmış.", payload: "bleakmidnight.com", expect: "Yüksek risk: zararlı yazılım listesinde", level: "high" },
       { title: "Harf hatalı Microsoft", story: "\"Hesabınızı doğrulayın\" yazan bir broşür.", payload: "miscoroft.com", expect: "Yüksek risk: marka taklidi (harf hatası)", level: "high" },
       { title: "Sahte PayPal girişi", story: "E-postadan gelen ödeme onayı QR'ı.", payload: "https://paypa1-secure-check-now.xyz/login", expect: "Yüksek risk: marka taklidi + şüpheli uzantı", level: "high" },
@@ -61,17 +63,22 @@
     ];
     let i = 0, shown = false;
     const $ = (id) => document.getElementById(id);
-    function qrSvg(text) {
-      const qr = qrcode(0, "M"); qr.addData(text, "Byte"); qr.make();
-      return qr.createSvgTag({ cellSize: 10, margin: 2, scalable: true });
+    function qrSvg(text, inner, margin = 2) {
+      const qr = qrcode(inner ? 7 : 0, inner ? "H" : "M"); qr.addData(text, "Byte"); qr.make();
+      const svg = qr.createSvgTag({ cellSize: 10, margin, scalable: true });
+      if (!inner) return svg;
+      // Dıştaki kod hata düzeltme payı sayesinde ortası kapalıyken de okunur.
+      const size = qr.getModuleCount() * 10 + 4, side = size * 0.3, at = (size - side) / 2;
+      const small = qrSvg(inner, null, 30).replace("<svg", `<svg x="${at}" y="${at}" width="${side}" height="${side}"`);
+      return svg.replace("</svg>", `${small}</svg>`);
     }
     function render() {
       const c = CASES[i];
-      $("qr").innerHTML = qrSvg(c.payload);
+      $("qr").innerHTML = qrSvg(c.payload, c.inner);
       $("step").textContent = `Test ${i + 1} / ${CASES.length}`;
       $("title").textContent = c.title;
       $("story").textContent = c.story;
-      $("payload").textContent = c.payload;
+      $("payload").textContent = c.inner ? `Dış: ${c.payload}  ·  İç: ${c.inner}` : c.payload;
       const e = $("expect");
       e.className = "expect " + (shown ? c.level : "reveal");
       e.textContent = shown ? c.expect : "Beklenen sonucu göster";

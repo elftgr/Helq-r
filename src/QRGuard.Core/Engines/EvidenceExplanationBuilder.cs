@@ -161,6 +161,48 @@ public sealed class EvidenceExplanationBuilder
             "QR içeriği '{observed}' şemasıyla başlıyor; bu şema bir web sayfası açmak yerine tarayıcıda kod çalıştırabilir veya gömülü içerik yükleyebilir.",
             "'javascript:', 'data:' veya 'file:' ile başlayan QR içeriklerini asla açmayın; meşru QR kodlar bu şemaları kullanmaz."),
 
+        // Hesap ele geçirme ve QR düzeyindeki hileler
+        new(
+            FindingCodes.PayloadDeviceLink,
+            "Hesabı Başka Cihaza Bağlayan QR Kod",
+            "QR kod bir sayfa açmıyor; hesabınızı başka bir cihaza bağlıyor: {observed}.",
+            "Cihaz bağlama kodunu yalnızca kendi bilgisayarınızda, resmi uygulamanın ekranında siz açtıysanız okutun."),
+        new(
+            FindingCodes.PayloadDeviceCodeLogin,
+            "Başka Bir Cihazda Oturum Açtıran Sayfa",
+            "Bağlantı, başka bir cihazda oturum açmaya yarayan onay adımına götürüyor: {observed}.",
+            "Size gönderilen bir kodu bu sayfaya girmeyin; kodu girmek, kodu üreten kişiye hesabınızı açar."),
+        new(
+            FindingCodes.PayloadAppDeepLink,
+            "Telefonunuzdaki Bir Uygulamayı Açan QR Kod",
+            "QR kod web sayfası yerine '{observed}' ile yüklü bir uygulamayı başlatıyor.",
+            "Uygulama içinde beklemediğiniz bir onay, ödeme veya bağlama ekranı çıkarsa iptal edin."),
+        new(
+            FindingCodes.PageDeviceLink,
+            "Sayfa Hesap Bağlama Adresine Yönlendiriyor",
+            "Sayfanın kodunda hesabı başka bir cihaza bağlayan bir adres bulundu: {observed}.",
+            "Gerçek grup davetleri hesabınızı bir cihaza bağlamanızı istemez."),
+        new(
+            FindingCodes.QrNestedCodes,
+            "İç İçe Geçmiş İki Farklı QR Kod",
+            "Görüntüde {observed} bulundu; telefonun hangisini okuyacağı mesafeye göre değişebilir.",
+            "İç içe QR, güvenlik taramasını yanıltmak için kullanılan bir tekniktir; böyle bir kodu okutmayın."),
+        new(
+            FindingCodes.QrMultipleCodes,
+            "Aynı Görüntüde Birden Fazla QR Kod",
+            "Görüntüde {observed} bulundu; hepsi ayrı ayrı incelendi ve en riskli olanı gösteriliyor.",
+            "Telefonunuzun hangi kodu okuduğunu, açılan adresten kontrol edin."),
+        new(
+            FindingCodes.QrSplitReassembled,
+            "Parçalara Bölünmüş QR Kod",
+            "QR tek parça değil: {observed}.",
+            "QR kodu parçalara bölmek, e-posta filtrelerinden kaçmak için kullanılan bir tekniktir."),
+        new(
+            FindingCodes.QrDestinationChanged,
+            "QR Kodun Hedefi Değişmiş",
+            "Aynı QR kod daha önce başka bir siteye gidiyordu: {observed}.",
+            "Saldırganlar kodu önce temiz bir siteye yönlendirip güvenlik taramasından sonra hedefi değiştirebilir."),
+
         // URL içinde saldırı kodu
         new(
             FindingCodes.UrlXssPayload,
